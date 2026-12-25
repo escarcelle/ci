@@ -1,0 +1,344 @@
+// Command citool answers the two questions the workflows ask about a
+// repository: which parts did a change touch (plan), and which parts need a new
+// test version, under which number (next).
+package main
+
+import (
+	"cmp"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+func main() {
+	if err := run(os.Args[1:], os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "citool:", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string, out io.Writer) error {
+	if len(args) == 0 {
+		return errors.New("usage: citool plan [-base commit] | next [-start X.0.0]")
+	}
+	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
+	base := fs.String("base", "", "commit the change starts from; empty checks everything")
+	start := fs.String("start", "", "first number of a new main version, X.0.0, for the root part")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	r, err := load(".")
+	if err != nil {
+		return err
+	}
+	switch args[0] {
+	case "plan":
+		return plan(r, *base, out)
+	case "next":
+		return next(r, *start, out)
+	}
+	return fmt.Errorf("unknown command %q", args[0])
+}
+
+// repo is what the working tree and its tags hold.
+type repo struct {
+	dir   string
+	files []string
+	parts []part
+	tags  []tag
+}
+
+// part is a directory that gets versions of its own: a Go module, the root with
+// its image, or a whole repository that has neither, as ci itself.
+type part struct {
+	Dir    string
+	Module string // empty without a go.mod
+	Image  bool
+	Whole  bool
+}
+
+// published is false for a tool of the repository, a module whose path has no dot.
+func (p part) published() bool {
+	return p.Image || p.Whole || strings.Contains(p.Module, ".")
+}
+
+func (p part) prefix() string {
+	if p.Dir == "." {
+		return ""
+	}
+	return p.Dir + "/"
+}
+
+func load(dir string) (*repo, error) {
+	r := &repo{dir: dir}
+	files, err := r.git("ls-files")
+	if err != nil {
+		return nil, err
+	}
+	r.files = files
+	image := slices.Contains(files, "Dockerfile")
+	for _, f := range files {
+		if path.Base(f) != "go.mod" || strings.Contains("/"+f, "/testdata/") {
+			continue
+		}
+		b, readErr := os.ReadFile(path.Join(dir, f))
+		if readErr != nil {
+			return nil, readErr
+		}
+		m := modulePath(string(b))
+		if m == "" {
+			return nil, fmt.Errorf("%s names no module", f)
+		}
+		r.parts = append(r.parts, part{Dir: path.Dir(f), Module: m})
+	}
+	if i := slices.IndexFunc(r.parts, func(p part) bool { return p.Dir == "." }); i >= 0 {
+		r.parts[i].Image = image
+	} else if image {
+		r.parts = append(r.parts, part{Dir: ".", Image: true})
+	}
+	if !slices.ContainsFunc(r.parts, part.published) {
+		r.parts = append(r.parts, part{Dir: ".", Whole: true})
+	}
+	r.tags, err = r.versions()
+	return r, err
+}
+
+// versions are the tags in HEAD's history that name a version.
+func (r *repo) versions() ([]tag, error) {
+	names, err := r.git("tag", "--merged", "HEAD")
+	var tags []tag
+	for _, n := range names {
+		if t, ok := parseTag(n); ok {
+			tags = append(tags, t)
+		}
+	}
+	return tags, err
+}
+
+func modulePath(gomod string) string {
+	for line := range strings.Lines(gomod) {
+		if f := strings.Fields(line); len(f) >= 2 && f[0] == "module" {
+			return strings.Trim(f[1], `"`)
+		}
+	}
+	return ""
+}
+
+func (r *repo) git(args ...string) ([]string, error) {
+	cmd := exec.Command("git", append([]string{"-c", "core.quotePath=false"}, args...)...) //nolint:gosec,noctx // always git with our arguments, and it ends by itself
+	cmd.Dir = r.dir
+	cmd.Stderr = os.Stderr
+	b, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+	}
+	return strings.FieldsFunc(string(b), func(c rune) bool { return c == '\n' }), nil
+}
+
+// owner is the deepest part whose directory holds f, or the zero part.
+func (r *repo) owner(f string) part {
+	var best part
+	for _, p := range r.parts {
+		if strings.HasPrefix(f, p.prefix()) && (best.Dir == "" || len(p.prefix()) > len(best.prefix())) {
+			best = p
+		}
+	}
+	return best
+}
+
+// plan writes the parts a pull request has to check.
+func plan(r *repo, base string, out io.Writer) error {
+	changed, all := r.files, true
+	if base != "" {
+		var err error
+		if changed, err = r.git("diff", "--name-only", "--no-renames", base+"...HEAD"); err != nil {
+			return err
+		}
+		all = slices.ContainsFunc(changed, func(f string) bool { return strings.HasPrefix(f, ".github/workflows/") })
+	}
+	var modules []string
+	image, shell := false, false
+	for _, p := range r.parts {
+		mine := func(f string) bool { return r.owner(f).Dir == p.Dir }
+		if p.Module != "" && (all || slices.ContainsFunc(changed, mine)) {
+			modules = append(modules, p.Dir)
+		}
+		// A build may copy any file of the repository, other modules included.
+		image = image || p.Image && (all || slices.ContainsFunc(changed, ships))
+	}
+	isShell := func(f string) bool { return strings.HasSuffix(f, ".sh") }
+	shell = slices.ContainsFunc(changed, isShell) || all && slices.ContainsFunc(r.files, isShell)
+	_, err := fmt.Fprintf(out, "modules=%s\nimage=%t\nshell=%t\n", list(modules), image, shell)
+	return err
+}
+
+// ships reports whether a change to f reaches somebody who uses the part.
+func ships(f string) bool {
+	return !strings.HasPrefix(f, ".github/") && !strings.HasSuffix(f, "_test.go") &&
+		!strings.HasSuffix(f, ".md") && !strings.Contains("/"+f, "/testdata/")
+}
+
+// next writes the tag of every part that changed since its last version.
+func next(r *repo, start string, out io.Writer) error {
+	var tags []string
+	image := ""
+	for _, p := range r.parts {
+		if changed, err := r.changed(p); err != nil {
+			return err
+		} else if !changed {
+			continue
+		}
+		s := ""
+		if p.Dir == "." {
+			s = start
+		}
+		t, err := nextTag(r.tags, p, s)
+		if err != nil {
+			return err
+		}
+		tags = append(tags, t.String())
+		if p.Image {
+			image = t.String()
+		}
+	}
+	_, err := fmt.Fprintf(out, "tags=%s\nimage=%s\n", list(tags), image)
+	return err
+}
+
+// changed reports whether p holds something its last version does not.
+func (r *repo) changed(p part) (bool, error) {
+	if !p.published() {
+		return false, nil
+	}
+	last, ok := newest(r.tags, p.prefix(), nil)
+	if !ok {
+		return true, nil
+	}
+	files, err := r.git("diff", "--name-only", "--no-renames", last.name, "HEAD")
+	return slices.ContainsFunc(files, func(f string) bool {
+		if p.Whole {
+			return ships(strings.TrimPrefix(f, ".github/"))
+		}
+		return ships(f) && (p.Image || r.owner(f).Dir == p.Dir)
+	}), err
+}
+
+// nextTag numbers the next test version of p. After the stable 1.2.0 it is
+// 1.3.0-dev.1, before the first stable version 1.0.0-dev.1. A patch belongs to
+// the release branch and never comes from here.
+func nextTag(tags []tag, p part, start string) (tag, error) {
+	n := tag{prefix: p.prefix(), v: [3]int{max(pathMajor(p.Module), 1), 0, 0}}
+	if t, ok := newest(tags, n.prefix, nil); ok {
+		v := t.v
+		if t.dev == 0 {
+			v = [3]int{t.v[0], t.v[1] + 1, 0}
+		}
+		n.v = slices.MaxFunc([][3]int{n.v, v}, func(a, b [3]int) int { return slices.Compare(a[:], b[:]) })
+	}
+	if start != "" {
+		s, ok := parseTag("v" + start)
+		if !ok || s.v != [3]int{s.v[0], 0, 0} || s.dev != 0 || s.v[0] <= n.v[0] {
+			return n, fmt.Errorf("-start %q is not a main version above %d", start, n.v[0])
+		}
+		n.v = s.v
+	}
+	if p.Module != "" && !p.Image && max(pathMajor(p.Module), 1) != n.v[0] {
+		return n, fmt.Errorf("%s: the module path %s does not fit version %d", p.Dir, p.Module, n.v[0])
+	}
+	for _, t := range tags {
+		if t.prefix == n.prefix && t.v == n.v {
+			n.dev = max(n.dev, t.dev)
+		}
+	}
+	n.dev++
+	return n, nil
+}
+
+// pathMajor is N of a module path that ends in /vN, 0 without one.
+func pathMajor(module string) int {
+	s, ok := strings.CutPrefix(path.Base(module), "v")
+	if n, err := strconv.Atoi(s); ok && err == nil {
+		return n
+	}
+	return 0
+}
+
+// tag is one published version: prefix/vX.Y.Z, or with -dev.N a test version.
+type tag struct {
+	name   string
+	prefix string
+	v      [3]int
+	dev    int // 0 is a stable version
+}
+
+func (t tag) String() string {
+	s := fmt.Sprintf("%sv%d.%d.%d", t.prefix, t.v[0], t.v[1], t.v[2])
+	if t.dev > 0 {
+		s += fmt.Sprintf("-dev.%d", t.dev)
+	}
+	return s
+}
+
+func parseTag(name string) (tag, bool) {
+	i := strings.LastIndex(name, "/") + 1
+	t := tag{name: name, prefix: name[:i]}
+	core, dev, isDev := strings.Cut(strings.TrimPrefix(name[i:], "v"), "-dev.")
+	n := strings.Split(core, ".")
+	if len(n) != 3 {
+		return t, false
+	}
+	for i, s := range n {
+		t.v[i], _ = strconv.Atoi(s)
+	}
+	if isDev {
+		t.dev, _ = strconv.Atoi(dev)
+	}
+	// Written back it must read the same, which refuses every other form.
+	return t, t.String() == name && (!isDev || t.dev > 0)
+}
+
+// newest is the highest version under prefix that keep accepts; a stable
+// version stands above its own test versions.
+func newest(tags []tag, prefix string, keep func(tag) bool) (tag, bool) {
+	var best tag
+	found := false
+	for _, t := range tags {
+		if t.prefix != prefix || keep != nil && !keep(t) {
+			continue
+		}
+		if !found || compare(t, best) > 0 {
+			best, found = t, true
+		}
+	}
+	return best, found
+}
+
+func compare(a, b tag) int {
+	if c := slices.Compare(a.v[:], b.v[:]); c != 0 {
+		return c
+	}
+	if (a.dev == 0) != (b.dev == 0) {
+		if a.dev == 0 {
+			return 1
+		}
+		return -1
+	}
+	return cmp.Compare(a.dev, b.dev)
+}
+
+// list writes names as the JSON list a workflow's matrix reads.
+func list(names []string) string {
+	b, err := json.Marshal(append([]string{}, names...))
+	if err != nil {
+		return "[]" // strings always encode
+	}
+	return string(b)
+}

@@ -1,0 +1,8 @@
+{
+  "name": "release branches come from release",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": { "ref_name": { "include": ["refs/heads/release/**", "refs/heads/security/**"], "exclude": [] } },
+  "bypass_actors": [],
+  "rules": [{ "type": "creation" }, { "type": "update" }, { "type": "deletion" }, { "type": "non_fast_forward" }]
+}

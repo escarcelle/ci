@@ -1,0 +1,119 @@
+# The checks of every repository. A repository calls this file and nothing else;
+# its one required result is `ci / validate`.
+name: Validate
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  GOWORK: "off"
+  GOFLAGS: -mod=readonly
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      modules: ${{ steps.plan.outputs.modules }}
+      image: ${{ steps.plan.outputs.image }}
+      shell: ${{ steps.plan.outputs.shell }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: citool
+        uses: $/actions/citool
+      - id: plan
+        env:
+          CITOOL: ${{ steps.citool.outputs.bin }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: '"$CITOOL" plan -base "$BASE" | tee -a "$GITHUB_OUTPUT"'
+      - name: Workflows (actionlint, zizmor)
+        env:
+          GOFLAGS: ""
+        run: |
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -ignore '"\$/'
+          pipx run zizmor==1.30.0 --offline .
+
+  go:
+    needs: plan
+    if: needs.plan.outputs.modules != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        module: ${{ fromJSON(needs.plan.outputs.modules) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ${{ matrix.module }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: citool
+        uses: $/actions/citool
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ${{ matrix.module }}/go.mod
+          cache-dependency-path: ${{ matrix.module }}/go.sum
+      - run: go mod tidy -diff
+      - run: go test -race ./...
+      - name: Lint (golangci-lint)
+        if: ${{ !cancelled() }}
+        env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+          # renovate: datasource=github-releases depName=golangci/golangci-lint
+          V: 2.16.0
+          SHA: 9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758
+        run: |
+          curl -fsSL "https://github.com/golangci/golangci-lint/releases/download/v${V}/golangci-lint-${V}-linux-amd64.tar.gz" -o "$RUNNER_TEMP/gcl.tgz"
+          echo "${SHA}  $RUNNER_TEMP/gcl.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gcl.tgz" -C "$RUNNER_TEMP" --strip-components=1
+          "$RUNNER_TEMP/golangci-lint" run --config "$CONFIGS/golangci.yaml"
+      - name: Known holes (govulncheck)
+        if: ${{ !cancelled() }}
+        env:
+          GOFLAGS: ""
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
+
+  shell:
+    needs: plan
+    if: needs.plan.outputs.shell == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: git ls-files -z '*.sh' | xargs -0 shellcheck
+
+  image:
+    needs: plan
+    if: needs.plan.outputs.image == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build --tag candidate .
+      - name: Try the image (tests/image.sh)
+        run: bash tests/image.sh candidate
+
+  # A part that plan left out is fine; anything else that did not succeed is not.
+  validate:
+    needs: [plan, go, shell, image]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
+          jq -e '.plan.result == "success" and all(.[]; .result == "success" or .result == "skipped")' <<<"$NEEDS"

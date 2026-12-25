@@ -1,0 +1,22 @@
+name: citool
+description: Builds citool from this commit of ci and names the folder with the shared settings.
+outputs:
+  bin:
+    description: The program.
+    value: ${{ steps.build.outputs.bin }}
+  configs:
+    description: Folder with the shared settings of the linters.
+    value: ${{ steps.build.outputs.configs }}
+runs:
+  using: composite
+  steps:
+    - id: build
+      shell: bash
+      env:
+        GOTOOLCHAIN: local
+        GOWORK: "off"
+      run: |
+        root=$(cd "$GITHUB_ACTION_PATH/../.." && pwd)
+        go build -C "$root/tool" -o "$RUNNER_TEMP/citool" .
+        echo "bin=$RUNNER_TEMP/citool" >>"$GITHUB_OUTPUT"
+        echo "configs=$root/configs" >>"$GITHUB_OUTPUT"

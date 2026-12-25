@@ -1,0 +1,114 @@
+# The Go linter's settings for every repository. Validate reads them from here.
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+
+linters:
+  default: standard
+  disable:
+    - unused
+    - ineffassign
+  enable:
+    - bodyclose
+    - noctx
+    - gosec
+    - gocritic
+    - revive
+    - goconst
+    - gocyclo
+    - gocognit
+    - dupl
+    - unconvert
+    - unparam
+    - prealloc
+    - intrange
+    - modernize
+    - usestdlibvars
+    - usetesting
+    - perfsprint
+    - misspell
+    - durationcheck
+    - errname
+    - nolintlint
+    - sloglint
+  settings:
+    errcheck:
+      check-type-assertions: true
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - style
+        - performance
+      disabled-checks:
+        - hugeParam
+        - rangeValCopy
+    gocyclo:
+      min-complexity: 15
+    gocognit:
+      min-complexity: 15
+    dupl:
+      threshold: 200
+    goconst:
+      ignore-tests: true
+    perfsprint:
+      strconcat: false
+    sloglint:
+      kv-only: true
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+      allow-unused: true
+  exclusions:
+    presets:
+      - std-error-handling
+      - common-false-positives
+      - legacy
+    rules:
+      - path: _test\.go
+        linters:
+          - dupl
+          - gocyclo
+          - gocognit
+          - errcheck
+          - gosec
+          - goconst
+          - gocritic
+          - govet
+          - prealloc
+          - perfsprint
+          - errname
+          - sloglint
+          - unparam
+          - usetesting
+          - noctx
+          - revive
+      - path: _test\.go
+        text: "string .* has .* occurrences"
+        linters:
+          - goconst
+
+formatters:
+  enable:
+    - gofumpt
+    - gci
+  settings:
+    gofumpt:
+      extra:
+        group-params: true
+        clothe-returns: true
+        balance-calls: true
+    gci:
+      sections:
+        - standard
+        - default
+      custom-order: true
+
+issues:
+  max-same-issues: 0
+  max-issues-per-linter: 0
