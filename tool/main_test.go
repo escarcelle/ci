@@ -89,14 +89,14 @@ const (
 func TestPlanChecksOnlyWhatAChangeTouches(t *testing.T) {
 	h := newHistory(t)
 	base := h.commit("go.mod", root, "a.go", "1", "sub/go.mod", nested, "sub/b.go", "1", "Dockerfile", "1", "run.sh", "1")
-	h.want("modules=[\".\",\"sub\"]\nimage=true\nshell=true\nalerts=false\n", "plan")
+	h.want("modules=[\".\",\"sub\"]\nimage=true\nshell=true\nalerts=false\ntexts=false\n", "plan")
 
 	c := h.commit("sub/b.go", "2")
-	h.want("modules=[\"sub\"]\nimage=true\nshell=false\nalerts=false\n", "plan", "-base", base)
+	h.want("modules=[\"sub\"]\nimage=true\nshell=false\nalerts=false\ntexts=false\n", "plan", "-base", base)
 	d := h.commit("README.md", "2")
-	h.want("modules=[\".\"]\nimage=false\nshell=false\nalerts=false\n", "plan", "-base", c)
+	h.want("modules=[\".\"]\nimage=false\nshell=false\nalerts=false\ntexts=true\n", "plan", "-base", c)
 	h.commit(".github/workflows/ci.yaml", "1")
-	h.want("modules=[\".\",\"sub\"]\nimage=true\nshell=true\nalerts=false\n", "plan", "-base", d)
+	h.want("modules=[\".\",\"sub\"]\nimage=true\nshell=true\nalerts=false\ntexts=true\n", "plan", "-base", d)
 }
 
 func TestNumberGoesFromFirstTestVersionThroughStableToTheNextMain(t *testing.T) {

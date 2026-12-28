@@ -220,6 +220,9 @@ jobs:
             cp "$PROOF" "$RUNNER_TEMP/attestation.jsonl"
             files=("$RUNNER_TEMP/attestation.jsonl")
           fi
+          for f in grafana-dashboard*.json alerts/promql.yaml alerts/logql.yaml docs/openapi.json; do
+            [ ! -f "$f" ] || files+=("$f")
+          done
           gh release create "$STABLE" -R "$GITHUB_REPOSITORY" --verify-tag --title "$STABLE" --notes-file "$notes" --latest="$LATEST" "${files[@]}"
 
       # Nobody works on main: it is where links and saved scripts find the newest

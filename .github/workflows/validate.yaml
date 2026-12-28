@@ -25,6 +25,7 @@ jobs:
       image: ${{ steps.plan.outputs.image }}
       shell: ${{ steps.plan.outputs.shell }}
       alerts: ${{ steps.plan.outputs.alerts }}
+      texts: ${{ steps.plan.outputs.texts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,6 +44,26 @@ jobs:
         run: |
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -ignore '"\$/' -ignore 'unexpected key "queue"'
           pipx run zizmor==1.30.0 --offline .
+      # Every commit of a request counts: what stood in one of them is out, also
+      # when the next one takes it away.
+      - name: Keys and passwords (gitleaks)
+        if: ${{ !cancelled() }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+          # renovate: datasource=github-release-attachments depName=gitleaks/gitleaks
+          V: v8.30.1
+          SHA: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/${V}/gitleaks_${V#v}_linux_x64.tar.gz" -o "$RUNNER_TEMP/gitleaks.tgz"
+          echo "${SHA}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+          [ -f .gitleaks.toml ] || export GITLEAKS_CONFIG="$CONFIGS/gitleaks.toml"
+          if [ -n "$BASE" ]; then
+            "$RUNNER_TEMP/gitleaks" git . --no-banner --redact --log-opts="$BASE..HEAD"
+          else
+            "$RUNNER_TEMP/gitleaks" dir . --no-banner --redact
+          fi
 
   go:
     needs: plan
@@ -141,6 +162,32 @@ jobs:
           unzip -q "$RUNNER_TEMP/lokitool.zip" -d "$RUNNER_TEMP"
           "$RUNNER_TEMP/lokitool-linux-amd64" rules lint alerts/logql.yaml
 
+  # Style, and the links inside the repository. Links to other sites may die
+  # any day, so they are not looked at here.
+  texts:
+    needs: plan
+    if: needs.plan.outputs.texts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: citool
+        uses: $/actions/citool
+      - env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+          # renovate: datasource=docker depName=davidanson/markdownlint-cli2
+          MARKDOWNLINT: davidanson/markdownlint-cli2:v0.25.0@sha256:b08223e17462fa15145e5ec429cd965cda4f9bc006ead6cd4dacc7de1a4edb06
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -v "$CONFIGS:/configs:ro" -w /repo "$MARKDOWNLINT" \
+            --config /configs/.markdownlint.json '**/*.md' '#**/node_modules' '#**/testdata' '#licenses'
+      - if: ${{ !cancelled() }}
+        env:
+          # renovate: datasource=docker depName=lycheeverse/lychee
+          LYCHEE: lycheeverse/lychee:0.25.0@sha256:8ee9f98d9812310c5b20b14b8f805df0360acce988ea3cb50fcb3a6a8505643f
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo "$LYCHEE" --offline --include-fragments --no-progress --hidden --extensions md --exclude-path node_modules .
+
   image:
     needs: plan
     if: needs.plan.outputs.image == 'true'
@@ -162,7 +209,7 @@ jobs:
 
   # A part that plan left out is fine; anything else that did not succeed is not.
   validate:
-    needs: [plan, go, shell, alerts, image]
+    needs: [plan, go, shell, alerts, texts, image]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

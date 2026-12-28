@@ -10,11 +10,12 @@ Every pull request runs only the parts it touches. A change to a workflow, and t
 
 | Part | Checks |
 | --- | --- |
-| Every repository | actionlint, zizmor |
+| Every repository | actionlint, zizmor, and gitleaks over each commit of a request |
 | Each Go module | `go mod tidy`, tests with the race detector, golangci-lint, govulncheck |
 | Shell scripts | shellcheck, shfmt, and `tests/shell/run.sh` where there is one |
 | `Dockerfile` | hadolint, a build, and the repository's own tests of the image |
 | `alerts/` | promtool with its tests, lokitool |
+| Markdown | markdownlint, and lychee for the links inside the repository |
 
 The tests of an image are one of two files, or both:
 
@@ -52,7 +53,9 @@ GitHub's merge queue runs the same once more on the newest state of `dev` before
 
 The branch `main` always points to the newest stable version, so that links and saved scripts find it. Nobody works on it.
 
-Once a day the published images are scanned. If a new build closes a hole, it is made and published in the same way.
+The release page of a stable version also holds the repository's dashboards, alert rules and API document.
+
+Once a day the published images are scanned. If a new build closes a hole, it is made and published in the same way. When that run or the full check of the night fails, an issue in the repository says so, and closes itself after a good night.
 
 ### Numbers
 

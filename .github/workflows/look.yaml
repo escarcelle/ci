@@ -1,9 +1,15 @@
 # Once a day: does a published image have a hole that a new build closes? Then
-# that build is ordered, for the test version and for the stable one.
+# that build is ordered, for the test version and for the stable one. If this or
+# the full check of the night fails, one issue says so until a night is good.
 name: Look for holes
 
 on:
   workflow_call:
+    inputs:
+      checks:
+        description: How the full check of this night ended.
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -60,3 +66,26 @@ jobs:
           echo 'stay:'; comm -12 "$RUNNER_TEMP/now" "$RUNNER_TEMP/then"
           echo 'go away with a new build:'; comm -23 "$RUNNER_TEMP/now" "$RUNNER_TEMP/then" | tee "$RUNNER_TEMP/gone"
           [ ! -s "$RUNNER_TEMP/gone" ] || gh workflow run release.yaml -R "$GITHUB_REPOSITORY" --ref "$branch" -f rebuild=true
+
+  tell:
+    needs: image
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CHECKS: ${{ inputs.checks }}
+          LOOK: ${{ needs.image.result }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: The nightly run fails
+        run: |
+          open=$(gh issue list --author app/github-actions --state open --limit 100 --json number,title --jq '.[] | select(.title == env.TITLE) | .number' | head -1)
+          if [ "$CHECKS" = success ] && [ "$LOOK" = success ]; then
+            [ -z "$open" ] || gh issue close "$open" --comment "Good again: $RUN"
+          elif [ -z "$open" ]; then
+            gh issue create --title "$TITLE" --body "Since $RUN. The full check: $CHECKS, the search for holes in the images: $LOOK. This closes by itself after a good night."
+          fi
