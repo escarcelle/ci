@@ -170,6 +170,24 @@ func TestReleaseMakesTheBranchAndTheTag(t *testing.T) {
 	}
 }
 
+func TestReleaseEndsTheLinesBefore(t *testing.T) {
+	s := newShelf(t)
+	s.commit("go.mod", root, "a.go", "1")
+	s.git("tag", "v1.0.0")
+	s.git("push", "-q", "origin", "HEAD:refs/heads/release/1.0", "HEAD:refs/heads/release/sub/1.0", "HEAD:refs/heads/release/1.2", "v1.0.0")
+	s.commit("a.go", "2")
+	s.git("tag", "v1.1.0-dev.1")
+	if err := s.release("v1.1.0"); err != nil {
+		t.Fatal(err)
+	}
+	refs := s.refs()
+	for name, want := range map[string]bool{"release/1.0": false, "release/1.1": true, "release/1.2": true, "release/sub/1.0": true} {
+		if got := strings.Contains(refs, "refs/heads/"+name); got != want {
+			t.Errorf("%s is there: %t, want %t", name, got, want)
+		}
+	}
+}
+
 func TestReleaseRefusesBeforeItMakesAnything(t *testing.T) {
 	for name, spoil := range map[string]func(shelf){
 		"red checks":        func(s shelf) { s.t.Setenv("CHECKS", "failure") },
