@@ -15,7 +15,7 @@ Every pull request runs only the parts it touches. A change to a workflow, and t
 | Shell scripts | shellcheck, shfmt, and `tests/shell/run.sh` where there is one |
 | `Dockerfile` | hadolint, a build, and the repository's own tests of the image |
 | `alerts/` | promtool with its tests, lokitool |
-| Markdown | markdownlint, and lychee for the links inside the repository |
+| Markdown, with every change | markdownlint, and lychee for the links inside the repository |
 
 The tests of an image are one of two files, or both:
 
@@ -51,7 +51,7 @@ GitHub's merge queue runs the same once more on the newest state of `dev` before
 | the tag `v1.2.0` | the stable version. The image that ran as the test version gets the names `:v1.2.0`, `:v1.2`, `:v1` and `:latest`. It is not built again |
 | `release/1.2` | the next patch, such as `v1.2.1`, when only dependencies changed. Any other change waits for a tag |
 
-The branch `main` always points to the newest stable version, so that links and saved scripts find it. Nobody works on it.
+The branch `main` points to the newest stable version of the repository, so that links and saved scripts find it. Nobody works on it. A repository whose versions are all those of folders has no `main`.
 
 The release page of a stable version also holds the repository's dashboards, alert rules and API document.
 

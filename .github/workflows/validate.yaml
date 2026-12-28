@@ -59,11 +59,8 @@ jobs:
           echo "${SHA}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
           [ -f .gitleaks.toml ] || export GITLEAKS_CONFIG="$CONFIGS/gitleaks.toml"
-          if [ -n "$BASE" ]; then
-            "$RUNNER_TEMP/gitleaks" git . --no-banner --redact --log-opts="$BASE..HEAD"
-          else
-            "$RUNNER_TEMP/gitleaks" dir . --no-banner --redact
-          fi
+          "$RUNNER_TEMP/gitleaks" dir . --no-banner --redact
+          [ -z "$BASE" ] || "$RUNNER_TEMP/gitleaks" git . --no-banner --redact --log-opts="--diff-merges=first-parent $BASE..HEAD"
 
   go:
     needs: plan

@@ -83,7 +83,7 @@ jobs:
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TITLE: The nightly run fails
         run: |
-          open=$(gh issue list --author app/github-actions --state open --limit 100 --json number,title --jq '.[] | select(.title == env.TITLE) | .number' | head -1)
+          open=$(gh issue list --author 'github-actions[bot]' --state open --limit 100 --json number,title --jq '.[] | select(.title == env.TITLE) | .number' | head -1)
           if [ "$CHECKS" = success ] && [ "$LOOK" = success ]; then
             [ -z "$open" ] || gh issue close "$open" --comment "Good again: $RUN"
           elif [ -z "$open" ]; then
