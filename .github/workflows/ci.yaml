@@ -13,9 +13,13 @@ jobs:
   ci:
     uses: $/.github/workflows/validate.yaml
   look:
-    if: github.event_name == 'schedule'
+    needs: ci
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
     permissions:
       actions: write
       contents: read
+      issues: write
       packages: read
     uses: $/.github/workflows/look.yaml
+    with:
+      checks: ${{ needs.ci.result }}

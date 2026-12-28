@@ -181,7 +181,9 @@ func plan(r *repo, base string, out io.Writer) error {
 	}
 	shell := touched(func(f string) bool { return strings.HasSuffix(f, ".sh") })
 	alerts := touched(func(f string) bool { return strings.HasPrefix(f, "alerts/") })
-	_, err := fmt.Fprintf(out, "modules=%s\nimage=%t\nshell=%t\nalerts=%t\n", list(modules), image, shell, alerts)
+	// Any file may be the one a text links to.
+	texts := slices.ContainsFunc(r.files, func(f string) bool { return strings.HasSuffix(f, ".md") })
+	_, err := fmt.Fprintf(out, "modules=%s\nimage=%t\nshell=%t\nalerts=%t\ntexts=%t\n", list(modules), image, shell, alerts, texts)
 	return err
 }
 
