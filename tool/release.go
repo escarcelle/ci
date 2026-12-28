@@ -66,27 +66,29 @@ func release(r *repo, name, notes string, out io.Writer) error {
 	if _, err = r.git("push", "--quiet", "origin", "refs/tags/"+name); err != nil {
 		return err
 	}
-	if endErr := r.endLines(t); endErr != nil {
-		return endErr
+	if _, err = fmt.Fprintf(out, "%s %s is made, its publication runs: https://github.com/%s/actions\n", repository, name, repository); err != nil {
+		return err
 	}
-	_, err = fmt.Fprintf(out, "%s %s is made, its publication runs: https://github.com/%s/actions\n", repository, name, repository)
-	return err
+	return r.endLines(t, out)
 }
 
 // endLines removes the branches of the lines before t: only the newest one gets
 // patches, so an update there would be made and never published.
-func (r *repo) endLines(t tag) error {
+func (r *repo) endLines(t tag, out io.Writer) error {
 	refs, err := r.git("ls-remote", "--heads", "origin", "refs/heads/release/"+t.prefix+"*")
 	if err != nil {
 		return err
 	}
 	for _, ref := range refs {
-		_, name, _ := strings.Cut(ref, "\trefs/heads/release/")
+		commit, name, _ := strings.Cut(ref, "\trefs/heads/release/")
 		old, ok := parseTag(path.Join(path.Dir(name), "v"+path.Base(name)+".0"))
 		if !ok || old.prefix != t.prefix || compare(old, t) >= 0 || line(old) == line(t) {
 			continue
 		}
 		if _, err = r.git("push", "--quiet", "origin", "--delete", "refs/heads/release/"+name); err != nil {
+			return fmt.Errorf("%s is out, but its forerunner's branch release/%s is still there, remove it by hand: %w", t, name, err)
+		}
+		if _, err = fmt.Fprintf(out, "release/%s is over and removed, it stood at %s\n", name, commit); err != nil {
 			return err
 		}
 	}
