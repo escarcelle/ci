@@ -95,7 +95,9 @@ jobs:
           docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
           docker pull -q "$IMAGE"
           docker logout ghcr.io
-      - run: bash tests/image.sh "$IMAGE"
+      - uses: $/actions/try-image
+        with:
+          image: ${{ env.IMAGE }}
 
   # Runs no code of the repository, because it holds every right to publish.
   publish:

@@ -1,0 +1,13 @@
+name: try-image
+description: Runs the tests a repository has for its image.
+inputs:
+  image:
+    description: The image, by name or digest.
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+      run: bash "$GITHUB_ACTION_PATH/../../configs/try-image.sh" "$IMAGE"

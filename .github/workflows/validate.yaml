@@ -84,6 +84,7 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           GOFLAGS: ""
+          GOTOOLCHAIN: auto # it may need a newer Go than the module names
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
   shell:
@@ -95,7 +96,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: git ls-files -z '*.sh' | xargs -0 shellcheck
+      - run: git ls-files -z '*.sh' | xargs -0 -r shellcheck
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: ${{ !cancelled() }}
         with:
@@ -104,7 +105,7 @@ jobs:
       - if: ${{ !cancelled() }}
         env:
           GOFLAGS: ""
-        run: git ls-files -z '*.sh' | xargs -0 go run mvdan.cc/sh/v3/cmd/shfmt@v3.13.0 -i 2 -ci -bn -d
+        run: git ls-files -z '*.sh' | xargs -0 -r go run mvdan.cc/sh/v3/cmd/shfmt@v3.13.0 -i 2 -ci -bn -d
       - name: The repository's own shell tests (tests/shell/run.sh)
         if: ${{ !cancelled() && hashFiles('tests/shell/run.sh') != '' }}
         run: bash tests/shell/run.sh
@@ -153,8 +154,10 @@ jobs:
           HADOLINT: hadolint/hadolint:v2.18.0-alpine@sha256:5c874aeac6e98d5b796a2b77e79252f78cad4fbc4ade7a2a1cb4244f2291e6eb
         run: docker run --rm -i "$HADOLINT" hadolint --ignore DL3018 --ignore DL3066 - <Dockerfile
       - run: docker build --tag candidate .
-      - name: Try the image (tests/image.sh)
-        run: bash tests/image.sh candidate
+      - name: Try the image
+        uses: $/actions/try-image
+        with:
+          image: candidate
 
   # A part that plan left out is fine; anything else that did not succeed is not.
   validate:
