@@ -17,8 +17,8 @@ func stable(tags, image, names, from, version, previous string, latest bool) str
 }
 
 const (
-	dev  = "refs/heads/dev"
-	r10  = "refs/heads/release/1.0"
+	dev = "refs/heads/dev"
+	r10 = "refs/heads/release/1.0"
 )
 
 func TestNumberTakesTheTestedImageForAStableVersion(t *testing.T) {
@@ -70,6 +70,8 @@ func TestNumberPublishesAPatchByItselfOnlyForDependencies(t *testing.T) {
 	h.want(first, "number", r10)
 	h.git("tag", "v1.0.1")
 	h.want(strings.Replace(first, `["v1.0.1"]`, "[]", 1), "number", r10)
+	h.commit("README.md", "3", ".github/workflows/ci.yaml", "1")
+	h.want(nothing, "number", r10)
 
 	h.commit("go.sum", "1", "a.go", "2")
 	h.want(nothing, "number", r10)
@@ -92,7 +94,7 @@ func TestNumberKeepsAModuleOnItsOwnReleaseBranch(t *testing.T) {
 	h.git("tag", "v1.0.0")
 	h.git("tag", "sub/v1.0.0")
 	h.commit("sub/go.sum", "1")
-	h.want(stable(`["sub/v1.0.1"]`, "", "", "", "sub/v1.0.1", "sub/v1.0.0", true), "number", "refs/heads/release/sub/1.0")
+	h.want(stable(`["sub/v1.0.1"]`, "", "", "", "sub/v1.0.1", "sub/v1.0.0", false), "number", "refs/heads/release/sub/1.0")
 	h.want(numbers("[]", ""), "number", r10)
 }
 
@@ -103,6 +105,8 @@ func TestNumberFinishesAndRebuildsATestImage(t *testing.T) {
 	h.want(numbers("[]", "v1.0.0-dev.1"), "number", dev)
 	h.want(numbers(`["v1.0.0-dev.2"]`, "v1.0.0-dev.2"), "number", "-rebuild", dev)
 	h.want(numbers(`["v2.0.0-dev.1"]`, "v2.0.0-dev.1"), "number", "-start", "2.0.0", dev)
+	h.git("tag", "v2.0.0-dev.1")
+	h.want(numbers("[]", "v2.0.0-dev.1"), "number", "-start", "2.0.0", dev)
 }
 
 // shelf is a copy with an origin beside it, a gh that answers as told, and a

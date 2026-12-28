@@ -60,7 +60,7 @@ func release(r *repo, name, notes string, out io.Writer) error {
 			return err
 		}
 	}
-	if _, err = r.git("tag", "--annotate", "--file", notes, "--cleanup=verbatim", name); err != nil {
+	if _, err = r.git("tag", "--force", "--annotate", "--file", notes, "--cleanup=verbatim", name); err != nil {
 		return err
 	}
 	if _, err = r.git("push", "--quiet", "origin", "refs/tags/"+name); err != nil {

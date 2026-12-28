@@ -83,13 +83,17 @@ func (r *repo) testVersion(p part, start string, anew bool) (t tag, made bool, e
 	if err != nil {
 		return t, false, err
 	}
-	if changed || anew || start != "" {
+	here, err := r.here()
+	if err != nil {
+		return t, false, err
+	}
+	t, made = newest(here, p.prefix(), func(t tag) bool { return t.dev > 0 })
+	begun := made && start == fmt.Sprintf("%d.0.0", t.v[0]) && t.v == [3]int{t.v[0], 0, 0}
+	if changed || anew || start != "" && !begun {
 		t, err = nextTag(r.tags, p, start)
 		return t, false, err
 	}
-	here, err := r.here()
-	t, made = newest(here, p.prefix(), func(t tag) bool { return t.dev > 0 })
-	return t, made, err
+	return t, made, nil
 }
 
 // here are the versions HEAD carries.
@@ -154,27 +158,12 @@ func patch(r *repo, name string, rebuild bool) (versions, error) {
 	if err != nil {
 		return v, err
 	}
-	names, err := r.git("tag", "--list")
-	if err != nil {
+	n, made, err := r.nextPatch(p, t, rebuild && p.Image)
+	if err != nil || n.v == [3]int{} {
 		return v, err
 	}
-	last, ok := newest(parseTags(names), t.prefix, func(o tag) bool { return o.dev == 0 })
-	if !ok || last.v[0] != t.v[0] || last.v[1] != t.v[1] {
-		return v, nil // not out yet, or over
-	}
-	files, err := r.shipped(p, last)
-	if err != nil {
-		return v, err
-	}
-	n := last
-	switch {
-	case slices.ContainsFunc(files, notDependency):
-		return v, nil // waits for a tag by hand
-	case len(files) > 0 || rebuild && p.Image:
-		n.v[2]++
+	if !made {
 		v.tags = []string{n.String()}
-	case last.v[2] == 0:
-		return v, nil // comes with its own tag
 	}
 	if testErr := r.noTestParts(p); testErr != nil {
 		return v, testErr
@@ -185,6 +174,32 @@ func patch(r *repo, name string, rebuild bool) (versions, error) {
 	}
 	err = v.place(r, n)
 	return v, err
+}
+
+// nextPatch is the patch HEAD brings of p on the line of t, whether it is made
+// already, and the zero tag when there is none.
+func (r *repo) nextPatch(p part, t tag, anew bool) (n tag, made bool, err error) {
+	names, err := r.git("tag", "--list")
+	if err != nil {
+		return n, false, err
+	}
+	last, ok := newest(parseTags(names), t.prefix, func(o tag) bool { return o.dev == 0 })
+	if !ok || last.v[0] != t.v[0] || last.v[1] != t.v[1] {
+		return n, false, nil // not out yet, or over
+	}
+	files, err := r.shipped(p, last)
+	if err != nil || slices.ContainsFunc(files, notDependency) {
+		return n, false, err // any other change waits for a tag by hand
+	}
+	if len(files) > 0 || anew {
+		last.v[2]++
+		return last, false, nil
+	}
+	here, err := r.here()
+	if err != nil || last.v[2] == 0 || !slices.Contains(here, last) {
+		return n, false, err // came with its own tag, or with an earlier commit
+	}
+	return last, true, nil
 }
 
 func notDependency(f string) bool {
@@ -207,7 +222,7 @@ func (v *versions) place(r *repo, t tag) error {
 		top, ok := newest(all, t.prefix, func(o tag) bool { return stable(o) && slices.Equal(o.v[:level], t.v[:level]) })
 		return !ok || compare(t, top) >= 0
 	}
-	v.latest = highest(0)
+	v.latest = highest(0) && t.prefix == "" // GitHub shows one release as the latest
 	if v.image == "" {
 		return nil
 	}

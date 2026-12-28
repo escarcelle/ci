@@ -4,8 +4,9 @@
 #   release/1.2    a patch, when only parts from outside changed
 # The order is always the same: build, try, number, names. The number is a tag
 # in git and can be made only once. Everything from there on happens in one job,
-# one run at a time, and asks anew what is still to be done. So a run started a
-# second time finishes the first one, and no name goes back to an older version.
+# one run at a time, and asks anew what is still to be done. So a push started a
+# second time finishes the first run, and no name goes back to an older version.
+# A rebuild started a second time makes the next number.
 name: Publish
 
 on:
@@ -129,7 +130,11 @@ jobs:
         run: |
           if [ "$GITHUB_REF_TYPE" = branch ]; then
             head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)
-            [ "$head" = "$GITHUB_SHA" ] || { echo "::notice::$GITHUB_REF_NAME has moved on, the run of its newest commit publishes"; exit 0; }
+            if [ "$head" != "$GITHUB_SHA" ]; then
+              echo "::notice::$GITHUB_REF_NAME has moved on, the run of its newest commit publishes"
+              [ -z "$START" ] || { echo "::error::$START has not begun, start it again"; exit 1; }
+              exit 0
+            fi
           fi
           "$CITOOL" number -start "$START" "-rebuild=$REBUILD" "$GITHUB_REF" | tee -a "$GITHUB_OUTPUT"
 

@@ -48,7 +48,7 @@ git checkout v1.2.0-dev.7
 
 ### If a run broke off
 
-Start it again, its failed jobs or all of them. Whatever is still missing is done, and a version that has an image already keeps it.
+Start it again, its failed jobs or all of them. Whatever is still missing is done, and a version that has an image already keeps it. A run that was started by hand with `rebuild` makes the next number instead.
 
 ## Check where a file comes from
 
