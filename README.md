@@ -50,6 +50,10 @@ git checkout v1.2.0-dev.7
 
 Start it again, its failed jobs or all of them. Whatever is still missing is done, and a version that has an image already keeps it. A run that was started by hand with `rebuild` makes the next number instead.
 
+### The first image of a repository
+
+GitHub makes a new image private. An owner of the organisation makes it public once, at the bottom of `https://github.com/orgs/escarcelle/packages/container/<repository>/settings`. Until then nobody outside can pull or check it.
+
 ## Check where a file comes from
 
 ```sh
