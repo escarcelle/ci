@@ -21,6 +21,23 @@ The tests of an image are one of two files, or both:
 - `tests/image-smoke.conf` sets `SMOKE_APP_NAME`, and if needed `SMOKE_RUN_ARGS` (options of `docker run`), `SMOKE_TIMEOUT` (120 seconds) and `SMOKE_LOG_PATTERN` (a text the log must hold). The image is started, has to become healthy, and has to carry its licence texts in `/usr/share/licenses`. Then the function `smoke_verify` of the file is called, with the container's name in `SMOKE_CONTAINER`, and at the end `smoke_cleanup`.
 - `tests/image-test.sh <image>` does everything by itself.
 
+### Licence texts in an image
+
+An image has to carry the licence of everything in it. `licenses/collect-licenses.sh` gathers the texts while the image is built. A stage of the `Dockerfile` takes it from here, by commit:
+
+```dockerfile
+FROM alpine:3.25 AS licenses
+RUN apk add --no-cache bzip2 curl lzip spdx-licenses-text tar xz zstd
+# v1.0.0-dev.3
+ADD https://github.com/escarcelle/ci.git#<commit>:licenses /ci/
+COPY --from=base /lib/apk/db/installed /image/lib/apk/db/installed
+COPY --from=base /etc/alpine-release /image/etc/alpine-release
+COPY --from=base /etc/apk/arch /image/etc/apk/arch
+RUN sh /ci/collect-licenses.sh --apk /image
+```
+
+The texts are then in `/out/usr/share/licenses`. For a Go program, `sh /ci/collect-licenses.sh --name <image>` in the stage that builds it does the same for each module the program links. A part without any licence text ends the build, because somebody has to decide what to do about it.
+
 GitHub's merge queue runs the same once more on the newest state of `dev` before it merges.
 
 ## What is published
