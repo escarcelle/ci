@@ -33,16 +33,21 @@ wait_healthy() {
 # Every image carries its own licence and those of all it brings along. For
 # Alpine's packages licenses/collect-licenses.sh writes APK-MANIFEST: name,
 # version, licence, origin. The texts lie in a folder named after the origin.
+# Debian's packages keep theirs in /usr/share/doc.
 licences() (
-  name=${PWD##*/}
+  name=$(basename "${GITHUB_REPOSITORY:-$(git remote get-url origin)}" .git)
   work=$(mktemp -d)
-  container=$(docker create "$image")
+  container=$(docker create "$image" none) # never started, but an image without a command needs one
   trap 'docker rm "$container" >/dev/null; rm -rf "$work"' EXIT
   t=$work/licences
   docker cp "$container:/usr/share/licenses" "$t" >/dev/null || fail 'the image has no /usr/share/licenses'
   [ -s "$t/$name/LICENSE" ] || fail "the image lacks /usr/share/licenses/$name/LICENSE"
-  [ -n "$(find "$t" -mindepth 2 -type f -size +0 -not -path "$t/$name/*" -print -quit)" ] || fail 'the image has the licence text of nothing it brings along'
-  if docker cp "$container:/lib/apk/db/installed" "$work/apk" >/dev/null 2>&1; then
+  docker cp "$container:/usr/share/doc" "$work/debian" >/dev/null 2>&1 || mkdir -p "$work/debian"
+  find "$work/debian" -type f ! -name copyright -delete
+  [ -n "$(find "$t" "$work/debian" -mindepth 2 -type f -size +0 -not -path "$t/$name/*" -print -quit)" ] || fail 'the image has the licence text of nothing it brings along'
+  [ ! -f go.mod ] || [ -s "$t/go/LICENSE" ] || fail 'the image lacks /usr/share/licenses/go/LICENSE'
+  if docker cp "$container:/etc/alpine-release" "$work/" >/dev/null 2>&1; then
+    docker cp "$container:/lib/apk/db/installed" "$work/apk" >/dev/null || fail "the image lacks Alpine's list of packages, /lib/apk/db/installed"
     [ -f "$t/APK-MANIFEST" ] || fail 'the image lacks /usr/share/licenses/APK-MANIFEST'
     differ=$(LC_ALL=C comm -3 \
       <(awk '/^P:/ {p = substr($0, 3)} /^V:/ {v = substr($0, 3)} /^$/ && p {print p, v; p = ""} END {if (p) print p, v}' "$work/apk" | LC_ALL=C sort) \
