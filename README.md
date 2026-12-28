@@ -18,8 +18,10 @@ Every pull request runs only the parts it touches. A change to a workflow, and t
 
 The tests of an image are one of two files, or both:
 
-- `tests/image-smoke.conf` sets `SMOKE_APP_NAME`, and if needed `SMOKE_RUN_ARGS` (options of `docker run`), `SMOKE_TIMEOUT` (120 seconds) and `SMOKE_LOG_PATTERN` (a text the log must hold). The image is started, has to become healthy, and has to carry its licence texts in `/usr/share/licenses`. Then the function `smoke_verify` of the file is called, with the container's name in `SMOKE_CONTAINER`, and at the end `smoke_cleanup`.
+- `tests/image-smoke.conf` sets `SMOKE_APP_NAME`, and if needed `SMOKE_RUN_ARGS` (options of `docker run`), `SMOKE_TIMEOUT` (120 seconds) and `SMOKE_LOG_PATTERN` (a text the log must hold). The image is started and has to become healthy. Then the function `smoke_verify` of the file is called, with the container's name in `SMOKE_CONTAINER`, and at the end `smoke_cleanup`.
 - `tests/image-test.sh <image>` does everything by itself.
+
+Before them, every image is checked for its licence texts in `/usr/share/licenses`: its own in a folder named after the repository, and those of what it brings along.
 
 ### Licence texts in an image
 
@@ -66,7 +68,7 @@ git checkout v1.2.0-dev.7
 "$HOME/citool" release -notes ../notes.md v1.2.0
 ```
 
-`notes.md` says in plain words what changes for people who use it. The command first checks the commit: its test version, its checks, where its image comes from, that it uses no test version of our own parts, and where the module's address leads. Only then it makes the branch `release/1.2` and the tag.
+`notes.md` says in plain words what changes for people who use it. The command first checks the commit: its test version, its checks, where its image comes from, that it uses no test version of our own parts, and where the module's address leads. Only then it makes the branch `release/1.2` and the tag, and removes the branch of the version before, which gets no more patches.
 
 ### If a run broke off
 
