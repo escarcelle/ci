@@ -20,6 +20,7 @@ jobs:
       modules: ${{ steps.plan.outputs.modules }}
       image: ${{ steps.plan.outputs.image }}
       shell: ${{ steps.plan.outputs.shell }}
+      alerts: ${{ steps.plan.outputs.alerts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -91,6 +92,43 @@ jobs:
         with:
           persist-credentials: false
       - run: git ls-files -z '*.sh' | xargs -0 shellcheck
+      - if: ${{ !cancelled() }}
+        env:
+          GOFLAGS: ""
+        run: git ls-files -z '*.sh' | xargs -0 go run mvdan.cc/sh/v3/cmd/shfmt@v3.13.0 -i 2 -ci -bn -d
+      - name: The repository's own shell tests (tests/shell/run.sh)
+        if: ${{ !cancelled() && hashFiles('tests/shell/run.sh') != '' }}
+        run: bash tests/shell/run.sh
+
+  # Rules of Prometheus in alerts/promql.yaml, with tests in promql_test.yaml,
+  # and rules of Loki in alerts/logql.yaml.
+  alerts:
+    needs: plan
+    if: needs.plan.outputs.alerts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: hashFiles('alerts/promql.yaml') != ''
+        env:
+          # renovate: datasource=docker depName=prom/prometheus
+          PROMETHEUS: prom/prometheus:v3.13.1@sha256:3c42b892cf723fa54d2f262c37a0e1f80aa8c8ddb1da7b9b0df9455a35a7f893
+        run: |
+          promtool() { docker run --rm -v "$PWD/alerts:/alerts:ro" -w /alerts --entrypoint promtool "$PROMETHEUS" "$@"; }
+          promtool check rules promql.yaml
+          [ ! -f alerts/promql_test.yaml ] || promtool test rules promql_test.yaml
+      - if: ${{ !cancelled() && hashFiles('alerts/logql.yaml') != '' }}
+        env:
+          # renovate: datasource=github-releases depName=grafana/loki
+          V: v3.7.11
+          SHA: 7d16c5dc159b412ea5d460cba5623e50f2120152cc508e3e02a724fa057cc079
+        run: |
+          curl -fsSL "https://github.com/grafana/loki/releases/download/$V/lokitool-linux-amd64.zip" -o "$RUNNER_TEMP/lokitool.zip"
+          echo "$SHA  $RUNNER_TEMP/lokitool.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/lokitool.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/lokitool-linux-amd64" rules lint alerts/logql.yaml
 
   image:
     needs: plan
@@ -101,13 +139,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - env:
+          # renovate: datasource=docker depName=hadolint/hadolint
+          HADOLINT: hadolint/hadolint:v2.18.0-alpine@sha256:5c874aeac6e98d5b796a2b77e79252f78cad4fbc4ade7a2a1cb4244f2291e6eb
+        run: docker run --rm -i "$HADOLINT" hadolint --ignore DL3018 --ignore DL3066 - <Dockerfile
       - run: docker build --tag candidate .
       - name: Try the image (tests/image.sh)
         run: bash tests/image.sh candidate
 
   # A part that plan left out is fine; anything else that did not succeed is not.
   validate:
-    needs: [plan, go, shell, image]
+    needs: [plan, go, shell, alerts, image]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

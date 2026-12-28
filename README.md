@@ -1,58 +1,57 @@
 # ci
 
-Checks and test versions for the repositories of [escarcelle](https://github.com/escarcelle).
+Checks and publishes the repositories of [escarcelle](https://github.com/escarcelle).
 
-A repository needs two short workflow files.
-
-`.github/workflows/ci.yaml` checks every pull request and what the merge queue is about to merge:
-
-```yaml
-name: CI
-on:
-  pull_request:
-  merge_group:
-permissions:
-  contents: read
-concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: true
-jobs:
-  ci:
-    uses: escarcelle/ci/.github/workflows/validate.yaml@<commit>
-```
-
-`.github/workflows/dev.yaml` publishes a test version after each merge into `dev`:
-
-```yaml
-name: Test version
-on:
-  push:
-    branches: [dev]
-permissions:
-  contents: read
-concurrency:
-  group: test-version
-jobs:
-  publish:
-    permissions:
-      contents: write
-      id-token: write
-      packages: write
-    uses: escarcelle/ci/.github/workflows/publish-dev.yaml@<commit>
-```
-
-Then `settings/apply.sh <repository>` sets the rules: merges go through the queue, a version once made stays, and only the publisher makes stable versions.
+A repository holds two short files, [`ci.yaml`](https://github.com/escarcelle/trial-app/blob/dev/.github/workflows/ci.yaml) and [`release.yaml`](https://github.com/escarcelle/trial-app/blob/dev/.github/workflows/release.yaml), which call the workflows here. Copy them from trial-app and change the minute in `cron`. Then `settings/apply.sh <repository>` sets the rules.
 
 ## What is checked
 
-Only the parts a change touches: each Go module (tests, linter, known holes), shell scripts, and the image, which is built and then tried by the repository's own `tests/image.sh <image>`. A change to a workflow checks everything.
+Every pull request runs only the parts it touches. A change to a workflow, and the run each night, checks everything. One result counts: `ci / validate`.
 
-## Version numbers
+| Part | Checks |
+| --- | --- |
+| Every repository | actionlint, zizmor |
+| Each Go module | `go mod tidy`, tests with the race detector, golangci-lint, govulncheck |
+| Shell scripts | shellcheck, shfmt, and `tests/shell/run.sh` where there is one |
+| `Dockerfile` | hadolint, a build, and the repository's own `tests/image.sh <image>` |
+| `alerts/` | promtool with its tests, lokitool |
 
-- Before the first stable version: `v1.0.0-dev.1`, `-dev.2` and so on.
-- After the stable `v1.2.0`: `v1.3.0-dev.1` and so on. A patch such as `v1.2.1` comes only from the branch `release/1.2`.
-- A new main version of a Go module begins when its module path ends in `/v2`; that of an image with the input `start`.
-- Each Go module in a folder of its own has its own numbers, `folder/v1.0.0-dev.1`.
+GitHub's merge queue runs the same once more on the newest state of `dev` before it merges.
+
+## What is published
+
+| A push of | Publishes |
+| --- | --- |
+| `dev` | a test version of every part that changed, such as `v1.3.0-dev.4`. An image is also `:dev` |
+| the tag `v1.2.0` | the stable version. The image that ran as the test version gets the names `:v1.2.0`, `:v1.2`, `:v1` and `:latest`. It is not built again |
+| `release/1.2` | the next patch, such as `v1.2.1`, when only dependencies changed. Any other change waits for a tag |
+
+Once a day the published images are scanned. If a new build closes a hole, it is made and published in the same way.
+
+### Numbers
+
+- Before the first stable version: `v1.0.0-dev.1`, `-dev.2` and so on. After the stable `v1.2.0`: `v1.3.0-dev.1` and so on.
+- A new main version of a Go module begins when its module path ends in `/v2`. For an image, start `release.yaml` by hand with `start`.
+- A Go module in a folder of its own has numbers of its own, `folder/v1.0.0-dev.1`, and its own branch, `release/folder/1.0`.
 - A change to tests, Markdown files or workflows alone makes no new version. A repository with neither a Go module nor an image, such as this one, is numbered as a whole, workflows included.
 
-Test images are at `ghcr.io/escarcelle/dev/<repository>`, tagged with their number and `dev`.
+### Make a stable version
+
+```sh
+git clone https://github.com/escarcelle/ci && go build -C ci/tool -o "$HOME/citool" .
+git clone https://github.com/escarcelle/<repository> && cd <repository>
+git checkout v1.2.0-dev.7
+"$HOME/citool" release -notes ../notes.md v1.2.0
+```
+
+`notes.md` says in plain words what changes for people who use it. The command first checks the commit: its test version, its checks, where its image comes from, that it uses no test version of our own parts, and where the module's address leads. Only then it makes the branch `release/1.2` and the tag.
+
+### If a run broke off
+
+Start its failed jobs again. The number is a tag in git that is made only once, after the image was built and tried and before it gets its names, so a version never has two contents.
+
+## Check where a file comes from
+
+```sh
+gh attestation verify oci://ghcr.io/escarcelle/<repository>:v1.2.0 --repo escarcelle/<repository> --signer-workflow escarcelle/ci/.github/workflows/publish.yaml
+```

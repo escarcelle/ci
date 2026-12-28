@@ -1,0 +1,57 @@
+# Once a day: does a published image have a hole that a new build closes? Then
+# that build is ordered, for the test version and for the stable one.
+name: Look for holes
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [dev, latest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: write
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ matrix.name }}
+          IMAGE: ghcr.io/${{ github.repository }}:${{ matrix.name }}
+          # renovate: datasource=docker depName=aquasec/trivy
+          TRIVY: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+        run: |
+          export LC_ALL=C
+          [ -f Dockerfile ] || exit 0
+          branch=$GITHUB_REF_NAME
+          if [ "$NAME" = latest ]; then
+            stable=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null) || { echo 'no stable version yet'; exit 0; }
+            branch=release/$(cut -d. -f1,2 <<<"${stable#v}")
+          fi
+          holes() {
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$RUNNER_TEMP/trivy:/root/.cache" "$TRIVY" image \
+              --quiet --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --format json "$1" \
+              | jq -r '[.Results[]?.Vulnerabilities[]? | "\(.VulnerabilityID) \(.PkgName)"] | unique[]'
+          }
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          docker pull -q "$IMAGE"
+          docker logout ghcr.io
+          holes "$IMAGE" >"$RUNNER_TEMP/now"
+          [ -s "$RUNNER_TEMP/now" ] || { echo "$IMAGE has none"; exit 0; }
+          git checkout -q "origin/$branch"
+          docker build -q --pull --no-cache -t candidate .
+          holes candidate >"$RUNNER_TEMP/then"
+          echo 'stay:'; comm -12 "$RUNNER_TEMP/now" "$RUNNER_TEMP/then"
+          echo 'go away with a new build:'; comm -23 "$RUNNER_TEMP/now" "$RUNNER_TEMP/then" | tee "$RUNNER_TEMP/gone"
+          [ ! -s "$RUNNER_TEMP/gone" ] || gh workflow run release.yaml -R "$GITHUB_REPOSITORY" --ref "$branch" -f rebuild=true

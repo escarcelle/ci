@@ -1,6 +1,6 @@
-// Command citool answers the two questions the workflows ask about a
-// repository: which parts did a change touch (plan), and which parts need a new
-// test version, under which number (next).
+// Command citool answers what the workflows ask about a repository: which parts
+// did a change touch (plan), and which versions does this commit bring (number).
+// With release an agent checks a commit and makes its stable version.
 package main
 
 import (
@@ -27,11 +27,13 @@ func main() {
 
 func run(args []string, out io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: citool plan [-base commit] | next [-start X.0.0]")
+		return errors.New("usage: citool plan [-base commit] | number [-start X.0.0] [-rebuild] [ref] | release -notes file <tag>")
 	}
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	base := fs.String("base", "", "commit the change starts from; empty checks everything")
 	start := fs.String("start", "", "first number of a new main version, X.0.0, for the root part")
+	rebuild := fs.Bool("rebuild", false, "number the image although nothing changed")
+	notes := fs.String("notes", "", "file with the text of the release page")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -42,8 +44,14 @@ func run(args []string, out io.Writer) error {
 	switch args[0] {
 	case "plan":
 		return plan(r, *base, out)
-	case "next":
-		return next(r, *start, out)
+	case "number":
+		v, err := number(r, fs.Arg(0), *start, *rebuild)
+		if err != nil {
+			return err
+		}
+		return v.write(out)
+	case "release":
+		return release(r, fs.Arg(0), *notes, out)
 	}
 	return fmt.Errorf("unknown command %q", args[0])
 }
@@ -114,13 +122,7 @@ func load(dir string) (*repo, error) {
 // versions are the tags in HEAD's history that name a version.
 func (r *repo) versions() ([]tag, error) {
 	names, err := r.git("tag", "--merged", "HEAD")
-	var tags []tag
-	for _, n := range names {
-		if t, ok := parseTag(n); ok {
-			tags = append(tags, t)
-		}
-	}
-	return tags, err
+	return parseTags(names), err
 }
 
 func modulePath(gomod string) string {
@@ -165,7 +167,7 @@ func plan(r *repo, base string, out io.Writer) error {
 		all = slices.ContainsFunc(changed, func(f string) bool { return strings.HasPrefix(f, ".github/workflows/") })
 	}
 	var modules []string
-	image, shell := false, false
+	image := false
 	for _, p := range r.parts {
 		mine := func(f string) bool { return r.owner(f).Dir == p.Dir }
 		if p.Module != "" && (all || slices.ContainsFunc(changed, mine)) {
@@ -174,9 +176,12 @@ func plan(r *repo, base string, out io.Writer) error {
 		// A build may copy any file of the repository, other modules included.
 		image = image || p.Image && (all || slices.ContainsFunc(changed, ships))
 	}
-	isShell := func(f string) bool { return strings.HasSuffix(f, ".sh") }
-	shell = slices.ContainsFunc(changed, isShell) || all && slices.ContainsFunc(r.files, isShell)
-	_, err := fmt.Fprintf(out, "modules=%s\nimage=%t\nshell=%t\n", list(modules), image, shell)
+	touched := func(is func(string) bool) bool {
+		return slices.ContainsFunc(changed, is) || all && slices.ContainsFunc(r.files, is)
+	}
+	shell := touched(func(f string) bool { return strings.HasSuffix(f, ".sh") })
+	alerts := touched(func(f string) bool { return strings.HasPrefix(f, "alerts/") })
+	_, err := fmt.Fprintf(out, "modules=%s\nimage=%t\nshell=%t\nalerts=%t\n", list(modules), image, shell, alerts)
 	return err
 }
 
@@ -186,48 +191,24 @@ func ships(f string) bool {
 		!strings.HasSuffix(f, ".md") && !strings.Contains("/"+f, "/testdata/")
 }
 
-// next writes the tag of every part that changed since its last version.
-func next(r *repo, start string, out io.Writer) error {
-	var tags []string
-	image := ""
-	for _, p := range r.parts {
-		if changed, err := r.changed(p); err != nil {
-			return err
-		} else if !changed {
-			continue
-		}
-		s := ""
-		if p.Dir == "." {
-			s = start
-		}
-		t, err := nextTag(r.tags, p, s)
-		if err != nil {
-			return err
-		}
-		tags = append(tags, t.String())
-		if p.Image {
-			image = t.String()
-		}
-	}
-	_, err := fmt.Fprintf(out, "tags=%s\nimage=%s\n", list(tags), image)
-	return err
-}
-
 // changed reports whether p holds something its last version does not.
 func (r *repo) changed(p part) (bool, error) {
-	if !p.published() {
-		return false, nil
-	}
 	last, ok := newest(r.tags, p.prefix(), nil)
 	if !ok {
 		return true, nil
 	}
+	files, err := r.shipped(p, last)
+	return len(files) > 0, err
+}
+
+// shipped are the files of p that changed since last and reach somebody.
+func (r *repo) shipped(p part, last tag) ([]string, error) {
 	files, err := r.git("diff", "--name-only", "--no-renames", last.name, "HEAD")
-	return slices.ContainsFunc(files, func(f string) bool {
+	return slices.DeleteFunc(files, func(f string) bool {
 		if p.Whole {
-			return ships(strings.TrimPrefix(f, ".github/"))
+			return !ships(strings.TrimPrefix(f, ".github/"))
 		}
-		return ships(f) && (p.Image || r.owner(f).Dir == p.Dir)
+		return !ships(f) || !p.Image && r.owner(f).Dir != p.Dir
 	}), err
 }
 

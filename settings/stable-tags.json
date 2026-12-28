@@ -1,8 +1,0 @@
-{
-  "name": "stable versions come from release",
-  "target": "tag",
-  "enforcement": "active",
-  "conditions": { "ref_name": { "include": ["~ALL"], "exclude": ["refs/tags/v*-dev.*", "refs/tags/**/v*-dev.*"] } },
-  "bypass_actors": [],
-  "rules": [{ "type": "creation" }]
-}

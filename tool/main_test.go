@@ -66,6 +66,15 @@ func (h history) want(want string, args ...string) {
 	}
 }
 
+// numbers is the answer for test versions.
+func numbers(tags, image string) string {
+	names := ""
+	if image != "" {
+		names = "dev"
+	}
+	return "tags=" + tags + "\nimage=" + image + "\nnames=" + names + "\nfrom=\nstable=\nprevious=\nlatest=false\n"
+}
+
 const (
 	root   = "module example.com/lib\n"
 	nested = "module example.com/lib/sub\n"
@@ -74,73 +83,73 @@ const (
 func TestPlanChecksOnlyWhatAChangeTouches(t *testing.T) {
 	h := newHistory(t)
 	base := h.commit("go.mod", root, "a.go", "1", "sub/go.mod", nested, "sub/b.go", "1", "Dockerfile", "1", "run.sh", "1")
-	h.want("modules=[\".\",\"sub\"]\nimage=true\nshell=true\n", "plan")
+	h.want("modules=[\".\",\"sub\"]\nimage=true\nshell=true\nalerts=false\n", "plan")
 
 	c := h.commit("sub/b.go", "2")
-	h.want("modules=[\"sub\"]\nimage=true\nshell=false\n", "plan", "-base", base)
+	h.want("modules=[\"sub\"]\nimage=true\nshell=false\nalerts=false\n", "plan", "-base", base)
 	d := h.commit("README.md", "2")
-	h.want("modules=[\".\"]\nimage=false\nshell=false\n", "plan", "-base", c)
+	h.want("modules=[\".\"]\nimage=false\nshell=false\nalerts=false\n", "plan", "-base", c)
 	h.commit(".github/workflows/ci.yaml", "1")
-	h.want("modules=[\".\",\"sub\"]\nimage=true\nshell=true\n", "plan", "-base", d)
+	h.want("modules=[\".\",\"sub\"]\nimage=true\nshell=true\nalerts=false\n", "plan", "-base", d)
 }
 
-func TestNextGoesFromFirstTestVersionThroughStableToTheNextMain(t *testing.T) {
+func TestNumberGoesFromFirstTestVersionThroughStableToTheNextMain(t *testing.T) {
 	h := newHistory(t)
 	h.commit("go.mod", root, "a.go", "1")
-	h.want("tags=[\"v1.0.0-dev.1\"]\nimage=\n", "next")
+	h.want(numbers(`["v1.0.0-dev.1"]`, ""), "number")
 	h.git("tag", "v1.0.0-dev.1")
-	h.want("tags=[]\nimage=\n", "next")
+	h.want(numbers(`[]`, ""), "number")
 
 	h.commit("a.go", "2")
 	h.git("tag", "v1.0.0-dev.9")
 	h.commit("a.go", "3")
-	h.want("tags=[\"v1.0.0-dev.10\"]\nimage=\n", "next")
+	h.want(numbers(`["v1.0.0-dev.10"]`, ""), "number")
 
 	h.git("tag", "v1.0.0")
-	h.want("tags=[]\nimage=\n", "next")
+	h.want(numbers(`[]`, ""), "number")
 	h.commit("a.go", "4")
-	h.want("tags=[\"v1.1.0-dev.1\"]\nimage=\n", "next")
+	h.want(numbers(`["v1.1.0-dev.1"]`, ""), "number")
 
 	h.commit("go.mod", "module example.com/lib/v2\n")
-	h.want("tags=[\"v2.0.0-dev.1\"]\nimage=\n", "next")
+	h.want(numbers(`["v2.0.0-dev.1"]`, ""), "number")
 	h.git("tag", "v2.0.0-dev.1")
 	h.commit("go.mod", root)
-	if got, err := h.run("next"); err == nil {
+	if got, err := h.run("number"); err == nil {
 		t.Errorf("a module path without /v2 after v2.0.0-dev.1 gave %q, want an error", got)
 	}
 }
 
-func TestNextLeavesOutWhatNobodyReceives(t *testing.T) {
+func TestNumberLeavesOutWhatNobodyReceives(t *testing.T) {
 	h := newHistory(t)
 	h.commit("go.mod", root, "a.go", "1", "tool/go.mod", "module tool\n", "tool/x.go", "1")
 	h.git("tag", "v1.0.0-dev.1")
 	h.commit("a_test.go", "1", "README.md", "1", "testdata/x", "1", ".github/workflows/ci.yaml", "1", "tool/x.go", "2")
-	h.want("tags=[]\nimage=\n", "next")
+	h.want(numbers(`[]`, ""), "number")
 }
 
-func TestNextNumbersARepositoryOfWorkflowsAsAWhole(t *testing.T) {
+func TestNumberNumbersARepositoryOfWorkflowsAsAWhole(t *testing.T) {
 	h := newHistory(t)
 	h.commit("tool/go.mod", "module tool\n", ".github/workflows/x.yaml", "1")
-	h.want("tags=[\"v1.0.0-dev.1\"]\nimage=\n", "next")
+	h.want(numbers(`["v1.0.0-dev.1"]`, ""), "number")
 	h.git("tag", "v1.0.0-dev.1")
 	h.commit("README.md", "1")
-	h.want("tags=[]\nimage=\n", "next")
+	h.want(numbers(`[]`, ""), "number")
 	h.commit(".github/workflows/x.yaml", "2")
-	h.want("tags=[\"v1.0.0-dev.2\"]\nimage=\n", "next")
+	h.want(numbers(`["v1.0.0-dev.2"]`, ""), "number")
 }
 
-func TestNextNumbersEachModuleByItself(t *testing.T) {
+func TestNumberNumbersEachModuleByItself(t *testing.T) {
 	h := newHistory(t)
 	h.commit("go.mod", root, "a.go", "1", "sub/go.mod", nested, "sub/b.go", "1")
 	h.git("tag", "v1.4.0")
 	h.git("tag", "sub/v1.0.0-dev.3")
 	h.commit("sub/b.go", "2")
-	h.want("tags=[\"sub/v1.0.0-dev.4\"]\nimage=\n", "next")
+	h.want(numbers(`["sub/v1.0.0-dev.4"]`, ""), "number")
 	h.commit("a.go", "2")
-	h.want("tags=[\"v1.5.0-dev.1\",\"sub/v1.0.0-dev.4\"]\nimage=\n", "next")
+	h.want(numbers(`["v1.5.0-dev.1","sub/v1.0.0-dev.4"]`, ""), "number")
 }
 
-func TestNextIgnoresAPatchOfTheReleaseBranch(t *testing.T) {
+func TestNumberIgnoresAPatchOfTheReleaseBranch(t *testing.T) {
 	h := newHistory(t)
 	h.commit("go.mod", root, "a.go", "1")
 	h.git("tag", "v1.0.0")
@@ -149,24 +158,24 @@ func TestNextIgnoresAPatchOfTheReleaseBranch(t *testing.T) {
 	h.git("tag", "v1.0.1")
 	h.git("checkout", "-q", "dev")
 	h.commit("a.go", "2")
-	h.want("tags=[\"v1.1.0-dev.1\"]\nimage=\n", "next")
+	h.want(numbers(`["v1.1.0-dev.1"]`, ""), "number")
 }
 
-func TestNextStartsAMainVersionOfAnImage(t *testing.T) {
+func TestNumberStartsAMainVersionOfAnImage(t *testing.T) {
 	h := newHistory(t)
 	h.commit("go.mod", root, "a.go", "1", "Dockerfile", "1")
 	h.git("tag", "v1.0.0")
 	h.commit("a.go", "2")
-	h.want("tags=[\"v1.1.0-dev.1\"]\nimage=v1.1.0-dev.1\n", "next")
-	h.want("tags=[\"v2.0.0-dev.1\"]\nimage=v2.0.0-dev.1\n", "next", "-start", "2.0.0")
+	h.want(numbers(`["v1.1.0-dev.1"]`, "v1.1.0-dev.1"), "number")
+	h.want(numbers(`["v2.0.0-dev.1"]`, "v2.0.0-dev.1"), "number", "-start", "2.0.0")
 	for _, bad := range []string{"1.0.0", "2.1.0", "2.0.0-dev.1", "x"} {
-		if got, err := h.run("next", "-start", bad); err == nil {
+		if got, err := h.run("number", "-start", bad); err == nil {
 			t.Errorf("-start %s gave %q, want an error", bad, got)
 		}
 	}
 	h.git("tag", "v2.0.0-dev.1")
 	h.commit("a.go", "3")
-	h.want("tags=[\"v2.0.0-dev.2\"]\nimage=v2.0.0-dev.2\n", "next")
+	h.want(numbers(`["v2.0.0-dev.2"]`, "v2.0.0-dev.2"), "number")
 }
 
 func TestParseTagRefusesOtherForms(t *testing.T) {

@@ -1,0 +1,186 @@
+# Publishes what a push brings:
+#   dev            a test version of every part that changed
+#   v1.2.0         the stable version, from the image that ran as its test version
+#   release/1.2    a patch, when only parts from outside changed
+# The order is always the same: build, try, number, names. The number is a tag
+# in git and can be made only once, so a run that broke off leaves no version
+# with other content behind, and starting its failed jobs again does the rest.
+name: Publish
+
+on:
+  workflow_call:
+    inputs:
+      start:
+        description: First number of a new main version (2.0.0), for the root part.
+        type: string
+        default: ""
+      rebuild:
+        description: Make a new image although no file changed.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  number:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tags: ${{ steps.number.outputs.tags }}
+      image: ${{ steps.number.outputs.image }}
+      names: ${{ steps.number.outputs.names }}
+      from: ${{ steps.number.outputs.from }}
+      stable: ${{ steps.number.outputs.stable }}
+      previous: ${{ steps.number.outputs.previous }}
+      latest: ${{ steps.number.outputs.latest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: citool
+        uses: $/actions/citool
+      - id: number
+        env:
+          CITOOL: ${{ steps.citool.outputs.bin }}
+          START: ${{ inputs.start }}
+          REBUILD: ${{ inputs.rebuild }}
+        run: '"$CITOOL" number -start "$START" "-rebuild=$REBUILD" "$GITHUB_REF_NAME" | tee -a "$GITHUB_OUTPUT"'
+
+  # Under the name of its commit until it has a number.
+  image:
+    needs: number
+    if: needs.number.outputs.image != '' && needs.number.outputs.from == ''
+    permissions:
+      contents: read
+      id-token: write
+      packages: write
+    uses: docker/github-builder/.github/workflows/build.yml@d05aa2abdc70e01efba93e917b2f135d31e5151e # v1.22.0
+    with:
+      output: image
+      push: true
+      sbom: true
+      cache: true
+      platforms: linux/amd64,linux/arm64
+      build-args: PKG_REFRESH=${{ github.run_id }}
+      meta-images: ghcr.io/${{ github.repository }}
+      meta-tags: type=raw,value=sha-${{ github.sha }}
+    secrets:
+      registry-auths: |
+        - registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+  try:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/${{ github.repository }}@${{ needs.image.outputs.digest }}
+        run: |
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          docker pull -q "$IMAGE"
+          docker logout ghcr.io
+          bash tests/image.sh "$IMAGE"
+
+  # Runs no code of the repository, because it holds every right to publish.
+  publish:
+    needs: [number, image, try]
+    if: ${{ !cancelled() && !failure() && (needs.number.outputs.tags != '[]' || needs.number.outputs.stable != '') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      IMAGE: ghcr.io/${{ github.repository }}
+      TAGS: ${{ needs.number.outputs.tags }}
+      VERSION: ${{ needs.number.outputs.image }}
+      STABLE: ${{ needs.number.outputs.stable }}
+    steps:
+      - name: Leave it to a newer commit, if there is one
+        id: newest
+        run: |
+          go=true
+          if [ "$GITHUB_REF_TYPE" = branch ] && [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" != "$GITHUB_SHA" ]; then
+            echo "::notice::$GITHUB_REF_NAME has moved on, the run of its newest commit publishes"
+            go=false
+          fi
+          echo "go=$go" >>"$GITHUB_OUTPUT"
+
+      - name: Find the image, and have GitHub confirm where a tested one comes from
+        id: image
+        if: steps.newest.outputs.go == 'true' && env.VERSION != ''
+        env:
+          BUILT: ${{ needs.image.outputs.digest }}
+          FROM: ${{ needs.number.outputs.from }}
+        run: |
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          digest=$BUILT
+          if [ -n "$FROM" ]; then
+            digest=$(docker buildx imagetools inspect "$IMAGE:$FROM" --format '{{.Manifest.Digest}}')
+            gh attestation verify "oci://$IMAGE@$digest" --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA" \
+              --signer-workflow escarcelle/ci/.github/workflows/publish.yaml
+          fi
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
+
+      - name: Sign where the image comes from
+        id: proof
+        if: steps.image.outputs.digest != ''
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/${{ github.repository }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+
+      - name: Number it (a tag in git)
+        if: steps.newest.outputs.go == 'true'
+        run: |
+          jq -r '.[]' <<<"$TAGS" | while read -r tag; do
+            if there=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs%2Ftags%2F${tag//\//%2F}" --jq .sha 2>/dev/null); then
+              [ "$there" = "$GITHUB_SHA" ] || { echo "::error::$tag exists at another commit"; exit 1; }
+            else
+              gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" --jq .ref
+            fi
+          done
+
+      - name: Give the image its names
+        if: steps.image.outputs.digest != ''
+        env:
+          DIGEST: ${{ steps.image.outputs.digest }}
+          NAMES: ${{ needs.number.outputs.names }}
+        run: |
+          args=()
+          for name in "$VERSION" $NAMES; do args+=(-t "$IMAGE:$name"); done
+          docker buildx imagetools create "${args[@]}" "$IMAGE@$DIGEST"
+          [ "$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{.Manifest.Digest}}')" = "$DIGEST" ]
+
+      - name: Write the release page
+        if: steps.newest.outputs.go == 'true' && env.STABLE != ''
+        env:
+          PREVIOUS: ${{ needs.number.outputs.previous }}
+          LATEST: ${{ needs.number.outputs.latest }}
+          PROOF: ${{ steps.proof.outputs.bundle-path }}
+        run: |
+          if gh release view "$STABLE" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
+          notes=$RUNNER_TEMP/notes.md
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$STABLE" --jq '.object | select(.type == "tag") | .url' | while read -r url; do
+            gh api "$url" --jq .message | sed '/^-----BEGIN /,$d'
+          done >"$notes"
+          [ -s "$notes" ] || echo 'Updates of parts from outside. Nothing else changes.' >"$notes"
+          printf '\n' >>"$notes"
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$STABLE" ${PREVIOUS:+-f previous_tag_name="$PREVIOUS"} --jq .body >>"$notes"
+          files=()
+          if [ -n "$PROOF" ]; then cp "$PROOF" "$RUNNER_TEMP/attestation.jsonl"; files=("$RUNNER_TEMP/attestation.jsonl"); fi
+          gh release create "$STABLE" -R "$GITHUB_REPOSITORY" --verify-tag --title "$STABLE" --notes-file "$notes" --latest="$LATEST" "${files[@]}"
