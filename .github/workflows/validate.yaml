@@ -84,6 +84,7 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           GOFLAGS: ""
+          GOTOOLCHAIN: auto # it may need a newer Go than the module names
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
   shell:
