@@ -46,8 +46,10 @@ licences() (
   find "$work/debian" -type f ! -name copyright -delete
   [ -n "$(find "$t" "$work/debian" -mindepth 2 -type f -size +0 -not -path "$t/$name/*" -print -quit)" ] || fail 'the image has the licence text of nothing it brings along'
   [ ! -f go.mod ] || [ -s "$t/go/LICENSE" ] || fail 'the image lacks /usr/share/licenses/go/LICENSE'
-  if docker cp "$container:/etc/alpine-release" "$work/" >/dev/null 2>&1; then
-    docker cp "$container:/lib/apk/db/installed" "$work/apk" >/dev/null || fail "the image lacks Alpine's list of packages, /lib/apk/db/installed"
+  docker cp "$container:/lib/apk/db/installed" "$work/apk" >/dev/null 2>&1 \
+    || ! docker cp "$container:/etc/alpine-release" "$work/" >/dev/null 2>&1 \
+    || fail "the image lacks Alpine's list of packages, /lib/apk/db/installed"
+  if [ -f "$work/apk" ]; then
     [ -f "$t/APK-MANIFEST" ] || fail 'the image lacks /usr/share/licenses/APK-MANIFEST'
     differ=$(LC_ALL=C comm -3 \
       <(awk '/^P:/ {p = substr($0, 3)} /^V:/ {v = substr($0, 3)} /^$/ && p {print p, v; p = ""} END {if (p) print p, v}' "$work/apk" | LC_ALL=C sort) \
