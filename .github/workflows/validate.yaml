@@ -67,7 +67,8 @@ jobs:
           go-version-file: ${{ matrix.module }}/go.mod
           cache-dependency-path: ${{ matrix.module }}/go.sum
       - run: go mod tidy -diff
-      - run: go test -race ./...
+      # SQLite is C translated into Go: watching each step in it takes minutes and finds nothing of ours.
+      - run: go test -race '-gcflags=modernc.org/sqlite/lib=-race=false' ./...
       - name: Lint (golangci-lint)
         if: ${{ !cancelled() }}
         env:
