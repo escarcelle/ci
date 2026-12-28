@@ -13,8 +13,13 @@ Every pull request runs only the parts it touches. A change to a workflow, and t
 | Every repository | actionlint, zizmor |
 | Each Go module | `go mod tidy`, tests with the race detector, golangci-lint, govulncheck |
 | Shell scripts | shellcheck, shfmt, and `tests/shell/run.sh` where there is one |
-| `Dockerfile` | hadolint, a build, and the repository's own `tests/image.sh <image>` |
+| `Dockerfile` | hadolint, a build, and the repository's own tests of the image |
 | `alerts/` | promtool with its tests, lokitool |
+
+The tests of an image are one of two files, or both:
+
+- `tests/image-smoke.conf` sets `SMOKE_APP_NAME`, and if needed `SMOKE_RUN_ARGS` (options of `docker run`), `SMOKE_TIMEOUT` (120 seconds) and `SMOKE_LOG_PATTERN` (a text the log must hold). The image is started, has to become healthy, and has to carry its licence texts in `/usr/share/licenses`. Then the function `smoke_verify` of the file is called, with the container's name in `SMOKE_CONTAINER`, and at the end `smoke_cleanup`.
+- `tests/image-test.sh <image>` does everything by itself.
 
 GitHub's merge queue runs the same once more on the newest state of `dev` before it merges.
 

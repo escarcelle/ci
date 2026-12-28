@@ -153,8 +153,10 @@ jobs:
           HADOLINT: hadolint/hadolint:v2.18.0-alpine@sha256:5c874aeac6e98d5b796a2b77e79252f78cad4fbc4ade7a2a1cb4244f2291e6eb
         run: docker run --rm -i "$HADOLINT" hadolint --ignore DL3018 --ignore DL3066 - <Dockerfile
       - run: docker build --tag candidate .
-      - name: Try the image (tests/image.sh)
-        run: bash tests/image.sh candidate
+      - name: Try the image
+        uses: $/actions/try-image
+        with:
+          image: candidate
 
   # A part that plan left out is fine; anything else that did not succeed is not.
   validate:
