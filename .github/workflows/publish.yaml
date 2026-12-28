@@ -221,3 +221,15 @@ jobs:
             files=("$RUNNER_TEMP/attestation.jsonl")
           fi
           gh release create "$STABLE" -R "$GITHUB_REPOSITORY" --verify-tag --title "$STABLE" --notes-file "$notes" --latest="$LATEST" "${files[@]}"
+
+      # Nobody works on main: it is where links and saved scripts find the newest
+      # stable version.
+      - name: Point main to it
+        if: steps.now.outputs.latest == 'true'
+        run: |
+          refs="repos/$GITHUB_REPOSITORY/git/refs"
+          if [ -n "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/main" --jq '.[] | select(.ref == "refs/heads/main") | .ref')" ]; then
+            gh api -X PATCH "$refs/heads/main" -f sha="$GITHUB_SHA" -F force=true --jq .ref
+          else
+            gh api "$refs" -f ref=refs/heads/main -f sha="$GITHUB_SHA" --jq .ref
+          fi

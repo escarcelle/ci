@@ -50,6 +50,8 @@ GitHub's merge queue runs the same once more on the newest state of `dev` before
 | the tag `v1.2.0` | the stable version. The image that ran as the test version gets the names `:v1.2.0`, `:v1.2`, `:v1` and `:latest`. It is not built again |
 | `release/1.2` | the next patch, such as `v1.2.1`, when only dependencies changed. Any other change waits for a tag |
 
+The branch `main` always points to the newest stable version, so that links and saved scripts find it. Nobody works on it.
+
 Once a day the published images are scanned. If a new build closes a hole, it is made and published in the same way.
 
 ### Numbers
@@ -76,7 +78,7 @@ Start it again, its failed jobs or all of them. Whatever is still missing is don
 
 ### The first image of a repository
 
-GitHub makes a new image private. An owner of the organisation makes it public once, at the bottom of `https://github.com/orgs/escarcelle/packages/container/<repository>/settings`. Until then nobody outside can pull or check it.
+GitHub makes a new image private, and until it is public nobody outside can pull or check it. An owner of the organisation, signed in as one, opens <https://github.com/orgs/escarcelle/packages>, chooses the image, then "Package settings", and at the bottom "Change visibility". This is needed once for each image. It cannot be made private again.
 
 ## Check where a file comes from
 
