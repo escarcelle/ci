@@ -126,7 +126,7 @@ func newShelf(t *testing.T) shelf {
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	bin := t.TempDir()
 	stub := "#!/bin/sh\necho \"$*\" >>\"" + bin + "/calls\"\ncase $1 in\napi) echo \"${CHECKS-success}\" ;;\nattestation) exit \"${PROOF-0}\" ;;\nesac\n"
-	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(stub), 0o700); err != nil { //nolint:gosec // a program
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(stub), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
