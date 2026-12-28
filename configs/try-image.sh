@@ -44,17 +44,22 @@ $missing"
   fi
 }
 
+clean() {
+  local code=$?
+  [ "$code" -eq 0 ] || docker logs "$SMOKE_CONTAINER" 2>&1 | tail -40 >&2 || true
+  docker rm -f "$SMOKE_CONTAINER" >/dev/null 2>&1 || true
+  smoke_cleanup || true
+  rm -rf "$tmp"
+}
+
 smoke() {
   SMOKE_DIR=$PWD/tests
+  # shellcheck disable=SC2329 # clean calls it, or the one of image-smoke.conf
   smoke_cleanup() { :; }
   smoke_verify() { :; }
   tmp=$(mktemp -d)
   trap 'exit 143' TERM HUP
-  trap 'code=$?
-    [ "$code" -eq 0 ] || docker logs "$SMOKE_CONTAINER" 2>&1 | tail -40 >&2 || true
-    docker rm -f "$SMOKE_CONTAINER" >/dev/null 2>&1 || true
-    smoke_cleanup || true
-    rm -rf "$tmp"' EXIT
+  trap clean EXIT
   SMOKE_CONTAINER=smoke-$$
   # shellcheck source=/dev/null
   . "$SMOKE_DIR/image-smoke.conf"
