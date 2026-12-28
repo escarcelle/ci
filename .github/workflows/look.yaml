@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   image:
     strategy:
@@ -36,7 +40,8 @@ jobs:
           [ -f Dockerfile ] || exit 0
           branch=$GITHUB_REF_NAME
           if [ "$NAME" = latest ]; then
-            stable=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null) || { echo 'no stable version yet'; exit 0; }
+            stable=$(git tag --list 'v*' | grep -v -e -dev | sort -V | tail -1) || true
+            [ -n "$stable" ] || { echo 'no stable version yet'; exit 0; }
             branch=release/$(cut -d. -f1,2 <<<"${stable#v}")
           fi
           holes() {

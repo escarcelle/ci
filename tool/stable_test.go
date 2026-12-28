@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -9,55 +10,80 @@ import (
 	"testing"
 )
 
+// stable is the answer for a stable version.
+func stable(tags, image, names, from, version, previous string, latest bool) string {
+	return fmt.Sprintf("tags=%s\nimage=%s\nnames=%s\nfrom=%s\nstable=%s\nprevious=%s\nlatest=%t\n", tags, image, names, from, version, previous, latest) +
+		work(tags, image, from, version)
+}
+
+const (
+	dev  = "refs/heads/dev"
+	r10  = "refs/heads/release/1.0"
+)
+
 func TestNumberTakesTheTestedImageForAStableVersion(t *testing.T) {
 	h := newHistory(t)
 	h.commit("go.mod", root, "a.go", "1", "Dockerfile", "1")
 	h.git("tag", "v1.0.0-dev.1")
 	h.git("tag", "v1.0.0")
-	h.want("tags=[]\nimage=v1.0.0\nnames=v1.0 v1 latest\nfrom=v1.0.0-dev.1\nstable=v1.0.0\nprevious=\nlatest=true\n", "number", "v1.0.0")
+	h.want(stable("[]", "v1.0.0", "v1.0 v1 latest", "v1.0.0-dev.1", "v1.0.0", "", true), "number", "refs/tags/v1.0.0")
 
 	h.commit("a.go", "2")
 	h.git("tag", "v1.1.0")
-	if got, err := h.run("number", "v1.1.0"); err == nil {
-		t.Errorf("a commit without a test version gave %q, want an error", got)
-	}
+	h.refused("a commit without a test version", "number", "refs/tags/v1.1.0")
 	h.git("tag", "v1.1.0-dev.1")
-	h.want("tags=[]\nimage=v1.1.0\nnames=v1.1 v1 latest\nfrom=v1.1.0-dev.1\nstable=v1.1.0\nprevious=v1.0.0\nlatest=true\n", "number", "v1.1.0")
+	h.want(stable("[]", "v1.1.0", "v1.1 v1 latest", "v1.1.0-dev.1", "v1.1.0", "v1.0.0", true), "number", "refs/tags/v1.1.0")
+	h.refused("a test version as stable", "number", "refs/tags/v1.1.0-dev.1")
 
-	if got, err := h.run("number", "v1.1.0-dev.1"); err == nil {
-		t.Errorf("a test version as stable gave %q, want an error", got)
+	// The older one, started again, takes only the names it still may have.
+	h.git("checkout", "-q", "v1.0.0")
+	h.want(stable("[]", "v1.0.0", "v1.0", "v1.0.0-dev.1", "v1.0.0", "", false), "number", "refs/tags/v1.0.0")
+}
+
+func (h history) refused(what string, args ...string) {
+	h.t.Helper()
+	if got, err := h.run(args...); err == nil {
+		h.t.Errorf("%s gave %q, want an error", what, got)
 	}
 }
 
+func TestNumberTakesNoOtherRef(t *testing.T) {
+	h := newHistory(t)
+	h.commit("go.mod", root, "a.go", "1")
+	for _, ref := range []string{"", "dev", "v1.0.0", "refs/heads/v1.0.0", "refs/tags/dev", "refs/tags/very-new", "refs/heads/feat/x", "refs/heads/release/next", "refs/pull/1/merge"} {
+		h.refused("the ref "+ref, "number", ref)
+	}
+	h.refused("a main version on a release branch", "number", "-start", "2.0.0", r10)
+}
+
 func TestNumberPublishesAPatchByItselfOnlyForDependencies(t *testing.T) {
-	const nothing = "tags=[]\nimage=\nnames=\nfrom=\nstable=\nprevious=\nlatest=false\n"
+	nothing := numbers("[]", "")
 	h := newHistory(t)
 	h.commit("go.mod", root, "a.go", "1", "Dockerfile", "1")
+	h.want(nothing, "number", r10)
 	h.git("tag", "v1.0.0")
-	h.want(nothing, "number", "release/1.0")
-	h.want("tags=[\"v1.0.1\"]\nimage=v1.0.1\nnames=v1.0 v1 latest\nfrom=\nstable=v1.0.1\nprevious=v1.0.0\nlatest=true\n", "number", "-rebuild", "release/1.0")
+	h.want(nothing, "number", r10)
+	first := stable(`["v1.0.1"]`, "v1.0.1", "v1.0 v1 latest", "", "v1.0.1", "v1.0.0", true)
+	h.want(first, "number", "-rebuild", r10)
 
 	h.commit("go.mod", root+"\n// newer\n", "README.md", "2")
-	h.want("tags=[\"v1.0.1\"]\nimage=v1.0.1\nnames=v1.0 v1 latest\nfrom=\nstable=v1.0.1\nprevious=v1.0.0\nlatest=true\n", "number", "release/1.0")
+	h.want(first, "number", r10)
 	h.git("tag", "v1.0.1")
-	h.want(nothing, "number", "release/1.0")
+	h.want(strings.Replace(first, `["v1.0.1"]`, "[]", 1), "number", r10)
 
 	h.commit("go.sum", "1", "a.go", "2")
-	h.want(nothing, "number", "release/1.0")
-	h.want(nothing, "number", "-rebuild", "release/1.0")
+	h.want(nothing, "number", r10)
+	h.want(nothing, "number", "-rebuild", r10)
 	h.git("tag", "v1.0.2")
-	h.want("tags=[]\nimage=v1.0.2\nnames=v1.0 v1 latest\nfrom=\nstable=v1.0.2\nprevious=v1.0.1\nlatest=true\n", "number", "v1.0.2")
+	h.refused("a patch from nowhere", "number", "refs/tags/v1.0.2")
+	h.git("update-ref", "refs/remotes/origin/release/1.0", "HEAD")
+	h.want(stable("[]", "v1.0.2", "v1.0 v1 latest", "", "v1.0.2", "v1.0.1", true), "number", "refs/tags/v1.0.2")
 
-	h.git("checkout", "-q", "-b", "later")
-	h.commit("a.go", "3")
-	h.git("tag", "v1.1.0")
-	h.git("checkout", "-q", "dev")
+	h.commit("Dockerfile", "FROM ghcr.io/escarcelle/base:dev\n")
+	h.refused("a test part of ours", "number", r10)
 	h.commit("Dockerfile", "2")
-	h.want("tags=[\"v1.0.3\"]\nimage=v1.0.3\nnames=v1.0\nfrom=\nstable=v1.0.3\nprevious=v1.0.2\nlatest=false\n", "number", "release/1.0")
-	h.want(nothing, "number", "release/2.0")
-	if got, err := h.run("number", "release/next"); err == nil {
-		t.Errorf("release/next gave %q, want an error", got)
-	}
+	h.git("tag", "v1.1.0", "v1.0.0")
+	h.want(nothing, "number", r10)
 }
 
 func TestNumberKeepsAModuleOnItsOwnReleaseBranch(t *testing.T) {
@@ -66,16 +92,17 @@ func TestNumberKeepsAModuleOnItsOwnReleaseBranch(t *testing.T) {
 	h.git("tag", "v1.0.0")
 	h.git("tag", "sub/v1.0.0")
 	h.commit("sub/go.sum", "1")
-	h.want("tags=[\"sub/v1.0.1\"]\nimage=\nnames=\nfrom=\nstable=sub/v1.0.1\nprevious=sub/v1.0.0\nlatest=true\n", "number", "release/sub/1.0")
-	h.want("tags=[]\nimage=\nnames=\nfrom=\nstable=\nprevious=\nlatest=false\n", "number", "release/1.0")
+	h.want(stable(`["sub/v1.0.1"]`, "", "", "", "sub/v1.0.1", "sub/v1.0.0", true), "number", "refs/heads/release/sub/1.0")
+	h.want(numbers("[]", ""), "number", r10)
 }
 
-func TestNumberRebuildsATestImage(t *testing.T) {
+func TestNumberFinishesAndRebuildsATestImage(t *testing.T) {
 	h := newHistory(t)
 	h.commit("go.mod", root, "Dockerfile", "1")
 	h.git("tag", "v1.0.0-dev.1")
-	h.want(numbers(`[]`, ""), "number", "dev")
-	h.want(numbers(`["v1.0.0-dev.2"]`, "v1.0.0-dev.2"), "number", "-rebuild", "dev")
+	h.want(numbers("[]", "v1.0.0-dev.1"), "number", dev)
+	h.want(numbers(`["v1.0.0-dev.2"]`, "v1.0.0-dev.2"), "number", "-rebuild", dev)
+	h.want(numbers(`["v2.0.0-dev.1"]`, "v2.0.0-dev.1"), "number", "-start", "2.0.0", dev)
 }
 
 // shelf is a copy with an origin beside it, a gh that answers as told, and a
@@ -100,7 +127,7 @@ func newShelf(t *testing.T) shelf {
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`<meta name="go-import" content="x git https://github.com/escarcelle/trial">`))
+		_, _ = w.Write([]byte(`<meta name="go-import" content="example.com git https://github.com/escarcelle/trial">`))
 	}))
 	t.Cleanup(page.Close)
 	old := pages
@@ -153,6 +180,8 @@ func TestReleaseRefusesBeforeItMakesAnything(t *testing.T) {
 			s.commit("go.mod", root+"\nrequire go.escarcelle.dev/core v1.0.0-dev.3\n")
 			s.git("tag", "v1.0.0-dev.2")
 		},
+		"a page for others":    func(s shelf) { s.commit("go.mod", "module example.org/lib\n"); s.git("tag", "v1.0.0-dev.2") },
+		"one red check of two": func(s shelf) { s.t.Setenv("CHECKS", "success\nfailure") },
 		"no test version here": func(s shelf) { s.commit("a.go", "2") },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -188,6 +217,7 @@ func TestReleaseMakesAPatchOnlyFromTheHeadOfItsBranch(t *testing.T) {
 		t.Error("a commit that is not on release/1.0 became v1.0.1")
 	}
 	s.git("push", "-q", "origin", "HEAD:refs/heads/release/1.0")
+	s.t.Setenv("CHECKS", "success\nsuccess")
 	if err := s.release("v1.0.1"); err != nil {
 		t.Error(err)
 	}

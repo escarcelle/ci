@@ -27,7 +27,7 @@ func main() {
 
 func run(args []string, out io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: citool plan [-base commit] | number [-start X.0.0] [-rebuild] [ref] | release -notes file <tag>")
+		return errors.New("usage: citool plan [-base commit] | number [-start X.0.0] [-rebuild] <full ref> | release -notes file <tag>")
 	}
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	base := fs.String("base", "", "commit the change starts from; empty checks everything")

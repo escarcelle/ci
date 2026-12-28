@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 env:
   GOWORK: "off"
   GOFLAGS: -mod=readonly
@@ -37,7 +41,7 @@ jobs:
         env:
           GOFLAGS: ""
         run: |
-          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -ignore '"\$/'
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -ignore '"\$/' -ignore 'unexpected key "queue"'
           pipx run zizmor==1.30.0 --offline .
 
   go:

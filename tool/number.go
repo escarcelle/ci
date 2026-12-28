@@ -8,6 +8,9 @@ import (
 	"strings"
 )
 
+// trunk is the branch whose merges become test versions.
+const trunk = "dev"
+
 // versions is what one run of publish.yaml has to do.
 type versions struct {
 	tags     []string // to be made in git, still missing
@@ -20,21 +23,29 @@ type versions struct {
 }
 
 func (v versions) write(out io.Writer) error {
-	_, err := fmt.Fprintf(out, "tags=%s\nimage=%s\nnames=%s\nfrom=%s\nstable=%s\nprevious=%s\nlatest=%t\n",
-		list(v.tags), v.image, strings.Join(v.names, " "), v.from, v.stable, v.previous, v.latest)
+	_, err := fmt.Fprintf(out, "tags=%s\nimage=%s\nnames=%s\nfrom=%s\nstable=%s\nprevious=%s\nlatest=%t\nbuild=%t\nwork=%t\n",
+		list(v.tags), v.image, strings.Join(v.names, " "), v.from, v.stable, v.previous, v.latest,
+		v.image != "" && v.from == "", len(v.tags) > 0 || v.image != "" || v.stable != "")
 	return err
 }
 
-// number says which versions HEAD brings when ref was pushed: a stable tag, a
-// branch release/X.Y, or else the branch of the test versions.
+// number says which versions HEAD brings when ref was pushed. A version that
+// HEAD carries already is named again, so a run started a second time finishes
+// what the first one left.
 func number(r *repo, ref, start string, rebuild bool) (versions, error) {
-	if t, ok := parseTag(ref); ok {
-		return ofTag(r, t)
+	if ref == "refs/heads/"+trunk {
+		return next(r, start, rebuild)
 	}
-	if line, ok := strings.CutPrefix(ref, "release/"); ok {
+	if start != "" {
+		return versions{}, fmt.Errorf("a new main version begins on %s, not on %s", trunk, ref)
+	}
+	if line, ok := strings.CutPrefix(ref, "refs/heads/release/"); ok {
 		return patch(r, line, rebuild)
 	}
-	return next(r, start, rebuild)
+	if t, ok := parseTag(strings.TrimPrefix(ref, "refs/tags/")); ok && strings.HasPrefix(ref, "refs/tags/") {
+		return ofTag(r, t)
+	}
+	return versions{}, fmt.Errorf("%q is neither %s, nor release/X.Y, nor a version", ref, trunk)
 }
 
 // next numbers a test version of every part that changed since its last one.
@@ -44,27 +55,47 @@ func next(r *repo, start string, rebuild bool) (versions, error) {
 		if !p.published() {
 			continue
 		}
-		changed, err := r.changed(p)
+		first := ""
+		if p.Dir == "." {
+			first = start
+		}
+		t, made, err := r.testVersion(p, first, rebuild && p.Image)
 		if err != nil {
 			return v, err
 		}
-		if !changed && (!rebuild || !p.Image) {
+		if t.v == [3]int{} {
 			continue
 		}
-		s := ""
-		if p.Dir == "." {
-			s = start
+		if !made {
+			v.tags = append(v.tags, t.String())
 		}
-		t, err := nextTag(r.tags, p, s)
-		if err != nil {
-			return v, err
-		}
-		v.tags = append(v.tags, t.String())
 		if p.Image {
-			v.image, v.names = t.String(), []string{"dev"}
+			v.image, v.names = t.String(), []string{trunk}
 		}
 	}
 	return v, nil
+}
+
+// testVersion is the one HEAD brings of p, whether it is made already, and the
+// zero tag when p did not change here.
+func (r *repo) testVersion(p part, start string, anew bool) (t tag, made bool, err error) {
+	changed, err := r.changed(p)
+	if err != nil {
+		return t, false, err
+	}
+	if changed || anew || start != "" {
+		t, err = nextTag(r.tags, p, start)
+		return t, false, err
+	}
+	here, err := r.here()
+	t, made = newest(here, p.prefix(), func(t tag) bool { return t.dev > 0 })
+	return t, made, err
+}
+
+// here are the versions HEAD carries.
+func (r *repo) here() ([]tag, error) {
+	names, err := r.git("tag", "--points-at", "HEAD")
+	return parseTags(names), err
 }
 
 // ofTag is the stable version somebody made by hand. X.Y.0 takes the image that
@@ -81,57 +112,74 @@ func ofTag(r *repo, t tag) (versions, error) {
 	if p.Image {
 		v.image = v.stable
 	}
-	if t.v[2] == 0 {
-		test, testErr := r.tested(t)
-		if testErr != nil {
-			return v, testErr
+	if t.v[2] > 0 {
+		on, onErr := r.git("branch", "--remotes", "--contains", "HEAD", "--list", "origin/"+line(t))
+		if onErr != nil {
+			return v, onErr
 		}
-		if p.Image {
-			v.from = test.String()
+		if len(on) == 0 {
+			return v, fmt.Errorf("a patch comes from %s, where this commit is not", line(t))
 		}
+		err = v.place(r, t)
+		return v, err
+	}
+	here, err := r.here()
+	if err != nil {
+		return v, err
+	}
+	test, ok := newest(here, t.prefix, func(d tag) bool { return d.dev > 0 && d.v == t.v })
+	if !ok {
+		return v, fmt.Errorf("this commit has no test version %s-dev.N", t)
+	}
+	if p.Image {
+		v.from = test.String()
 	}
 	err = v.place(r, t)
 	return v, err
 }
 
-// tested is the test version of t that HEAD carries.
-func (r *repo) tested(t tag) (tag, error) {
-	names, err := r.git("tag", "--points-at", "HEAD")
-	if err != nil {
-		return tag{}, err
-	}
-	here := parseTags(names)
-	best, ok := newest(here, t.prefix, func(d tag) bool { return d.dev > 0 && d.v == t.v })
-	if !ok {
-		return best, fmt.Errorf("this commit has no test version %s-dev.N", t)
-	}
-	return best, nil
-}
+// line is the branch that keeps the stable version t repaired.
+func line(t tag) string { return fmt.Sprintf("release/%s%d.%d", t.prefix, t.v[0], t.v[1]) }
 
 // patch numbers the next version of a branch release/X.Y or release/folder/X.Y.
-// By itself only an update of a part from outside is published there.
-func patch(r *repo, line string, rebuild bool) (versions, error) {
+// By itself only an update of a part from outside is published there, and only
+// until the next stable version is out.
+func patch(r *repo, name string, rebuild bool) (versions, error) {
 	var v versions
-	t, ok := parseTag(path.Join(path.Dir(line), "v"+path.Base(line)+".0"))
+	t, ok := parseTag(path.Join(path.Dir(name), "v"+path.Base(name)+".0"))
 	if !ok {
-		return v, fmt.Errorf("release/%s is not named after a version X.Y", line)
+		return v, fmt.Errorf("release/%s is not named after a version X.Y", name)
 	}
 	p, err := r.part(t.prefix)
 	if err != nil {
 		return v, err
 	}
-	last, ok := newest(r.tags, t.prefix, func(o tag) bool { return o.dev == 0 && o.v[0] == t.v[0] && o.v[1] == t.v[1] })
-	if !ok {
-		return v, nil // the branch is made a moment before its first version
+	names, err := r.git("tag", "--list")
+	if err != nil {
+		return v, err
+	}
+	last, ok := newest(parseTags(names), t.prefix, func(o tag) bool { return o.dev == 0 })
+	if !ok || last.v[0] != t.v[0] || last.v[1] != t.v[1] {
+		return v, nil // not out yet, or over
 	}
 	files, err := r.shipped(p, last)
-	if err != nil || len(files) == 0 && (!rebuild || !p.Image) || slices.ContainsFunc(files, notDependency) {
+	if err != nil {
 		return v, err
 	}
 	n := last
-	n.v[2]++
+	switch {
+	case slices.ContainsFunc(files, notDependency):
+		return v, nil // waits for a tag by hand
+	case len(files) > 0 || rebuild && p.Image:
+		n.v[2]++
+		v.tags = []string{n.String()}
+	case last.v[2] == 0:
+		return v, nil // comes with its own tag
+	}
+	if testErr := r.noTestParts(p); testErr != nil {
+		return v, testErr
+	}
 	v.stable = n.String()
-	v.tags = []string{v.stable}
 	if p.Image {
 		v.image = v.stable
 	}

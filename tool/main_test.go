@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -72,7 +73,12 @@ func numbers(tags, image string) string {
 	if image != "" {
 		names = "dev"
 	}
-	return "tags=" + tags + "\nimage=" + image + "\nnames=" + names + "\nfrom=\nstable=\nprevious=\nlatest=false\n"
+	return "tags=" + tags + "\nimage=" + image + "\nnames=" + names + "\nfrom=\nstable=\nprevious=\nlatest=false\n" + work(tags, image, "", "")
+}
+
+// work is the end of every answer: is an image to be built, is there anything to do.
+func work(tags, image, from, stable string) string {
+	return fmt.Sprintf("build=%t\nwork=%t\n", image != "" && from == "", tags != "[]" || image != "" || stable != "")
 }
 
 const (
@@ -96,25 +102,25 @@ func TestPlanChecksOnlyWhatAChangeTouches(t *testing.T) {
 func TestNumberGoesFromFirstTestVersionThroughStableToTheNextMain(t *testing.T) {
 	h := newHistory(t)
 	h.commit("go.mod", root, "a.go", "1")
-	h.want(numbers(`["v1.0.0-dev.1"]`, ""), "number")
+	h.want(numbers(`["v1.0.0-dev.1"]`, ""), "number", "refs/heads/dev")
 	h.git("tag", "v1.0.0-dev.1")
-	h.want(numbers(`[]`, ""), "number")
+	h.want(numbers(`[]`, ""), "number", "refs/heads/dev")
 
 	h.commit("a.go", "2")
 	h.git("tag", "v1.0.0-dev.9")
 	h.commit("a.go", "3")
-	h.want(numbers(`["v1.0.0-dev.10"]`, ""), "number")
+	h.want(numbers(`["v1.0.0-dev.10"]`, ""), "number", "refs/heads/dev")
 
 	h.git("tag", "v1.0.0")
-	h.want(numbers(`[]`, ""), "number")
+	h.want(numbers(`[]`, ""), "number", "refs/heads/dev")
 	h.commit("a.go", "4")
-	h.want(numbers(`["v1.1.0-dev.1"]`, ""), "number")
+	h.want(numbers(`["v1.1.0-dev.1"]`, ""), "number", "refs/heads/dev")
 
 	h.commit("go.mod", "module example.com/lib/v2\n")
-	h.want(numbers(`["v2.0.0-dev.1"]`, ""), "number")
+	h.want(numbers(`["v2.0.0-dev.1"]`, ""), "number", "refs/heads/dev")
 	h.git("tag", "v2.0.0-dev.1")
 	h.commit("go.mod", root)
-	if got, err := h.run("number"); err == nil {
+	if got, err := h.run("number", "refs/heads/dev"); err == nil {
 		t.Errorf("a module path without /v2 after v2.0.0-dev.1 gave %q, want an error", got)
 	}
 }
@@ -124,18 +130,18 @@ func TestNumberLeavesOutWhatNobodyReceives(t *testing.T) {
 	h.commit("go.mod", root, "a.go", "1", "tool/go.mod", "module tool\n", "tool/x.go", "1")
 	h.git("tag", "v1.0.0-dev.1")
 	h.commit("a_test.go", "1", "README.md", "1", "testdata/x", "1", ".github/workflows/ci.yaml", "1", "tool/x.go", "2")
-	h.want(numbers(`[]`, ""), "number")
+	h.want(numbers(`[]`, ""), "number", "refs/heads/dev")
 }
 
 func TestNumberNumbersARepositoryOfWorkflowsAsAWhole(t *testing.T) {
 	h := newHistory(t)
 	h.commit("tool/go.mod", "module tool\n", ".github/workflows/x.yaml", "1")
-	h.want(numbers(`["v1.0.0-dev.1"]`, ""), "number")
+	h.want(numbers(`["v1.0.0-dev.1"]`, ""), "number", "refs/heads/dev")
 	h.git("tag", "v1.0.0-dev.1")
 	h.commit("README.md", "1")
-	h.want(numbers(`[]`, ""), "number")
+	h.want(numbers(`[]`, ""), "number", "refs/heads/dev")
 	h.commit(".github/workflows/x.yaml", "2")
-	h.want(numbers(`["v1.0.0-dev.2"]`, ""), "number")
+	h.want(numbers(`["v1.0.0-dev.2"]`, ""), "number", "refs/heads/dev")
 }
 
 func TestNumberNumbersEachModuleByItself(t *testing.T) {
@@ -144,9 +150,9 @@ func TestNumberNumbersEachModuleByItself(t *testing.T) {
 	h.git("tag", "v1.4.0")
 	h.git("tag", "sub/v1.0.0-dev.3")
 	h.commit("sub/b.go", "2")
-	h.want(numbers(`["sub/v1.0.0-dev.4"]`, ""), "number")
+	h.want(numbers(`["sub/v1.0.0-dev.4"]`, ""), "number", "refs/heads/dev")
 	h.commit("a.go", "2")
-	h.want(numbers(`["v1.5.0-dev.1","sub/v1.0.0-dev.4"]`, ""), "number")
+	h.want(numbers(`["v1.5.0-dev.1","sub/v1.0.0-dev.4"]`, ""), "number", "refs/heads/dev")
 }
 
 func TestNumberIgnoresAPatchOfTheReleaseBranch(t *testing.T) {
@@ -158,7 +164,7 @@ func TestNumberIgnoresAPatchOfTheReleaseBranch(t *testing.T) {
 	h.git("tag", "v1.0.1")
 	h.git("checkout", "-q", "dev")
 	h.commit("a.go", "2")
-	h.want(numbers(`["v1.1.0-dev.1"]`, ""), "number")
+	h.want(numbers(`["v1.1.0-dev.1"]`, ""), "number", "refs/heads/dev")
 }
 
 func TestNumberStartsAMainVersionOfAnImage(t *testing.T) {
@@ -166,16 +172,16 @@ func TestNumberStartsAMainVersionOfAnImage(t *testing.T) {
 	h.commit("go.mod", root, "a.go", "1", "Dockerfile", "1")
 	h.git("tag", "v1.0.0")
 	h.commit("a.go", "2")
-	h.want(numbers(`["v1.1.0-dev.1"]`, "v1.1.0-dev.1"), "number")
-	h.want(numbers(`["v2.0.0-dev.1"]`, "v2.0.0-dev.1"), "number", "-start", "2.0.0")
+	h.want(numbers(`["v1.1.0-dev.1"]`, "v1.1.0-dev.1"), "number", "refs/heads/dev")
+	h.want(numbers(`["v2.0.0-dev.1"]`, "v2.0.0-dev.1"), "number", "-start", "2.0.0", "refs/heads/dev")
 	for _, bad := range []string{"1.0.0", "2.1.0", "2.0.0-dev.1", "x"} {
-		if got, err := h.run("number", "-start", bad); err == nil {
+		if got, err := h.run("number", "-start", bad, "refs/heads/dev"); err == nil {
 			t.Errorf("-start %s gave %q, want an error", bad, got)
 		}
 	}
 	h.git("tag", "v2.0.0-dev.1")
 	h.commit("a.go", "3")
-	h.want(numbers(`["v2.0.0-dev.2"]`, "v2.0.0-dev.2"), "number")
+	h.want(numbers(`["v2.0.0-dev.2"]`, "v2.0.0-dev.2"), "number", "refs/heads/dev")
 }
 
 func TestParseTagRefusesOtherForms(t *testing.T) {

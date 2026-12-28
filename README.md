@@ -48,7 +48,7 @@ git checkout v1.2.0-dev.7
 
 ### If a run broke off
 
-Start its failed jobs again. The number is a tag in git that is made only once, after the image was built and tried and before it gets its names, so a version never has two contents.
+Start it again, its failed jobs or all of them. Whatever is still missing is done, and a version that has an image already keeps it.
 
 ## Check where a file comes from
 

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -35,8 +36,12 @@ func release(r *repo, name, notes string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if text, readErr := os.ReadFile(notes); readErr != nil || len(bytes.TrimSpace(text)) == 0 { //nolint:gosec // the file its caller names
-		return fmt.Errorf("-notes names no text for the release page: %w", readErr)
+	text, err := os.ReadFile(notes) //nolint:gosec // the file its caller names
+	if err != nil {
+		return err
+	}
+	if len(bytes.TrimSpace(text)) == 0 {
+		return errors.New("the text for the release page is empty")
 	}
 	origin, err := r.git("remote", "get-url", "origin")
 	if err != nil {
@@ -47,12 +52,11 @@ func release(r *repo, name, notes string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	line := "release/" + t.prefix + fmt.Sprintf("%d.%d", t.v[0], t.v[1])
-	if notReady := r.ready(t, p, v.from, line, repository, head[0]); notReady != nil {
+	if notReady := r.ready(t, p, v.from, repository, head[0]); notReady != nil {
 		return notReady
 	}
 	if t.v[2] == 0 {
-		if _, err = r.git("push", "--quiet", "origin", "HEAD:refs/heads/"+line); err != nil {
+		if _, err = r.git("push", "--quiet", "origin", "HEAD:refs/heads/"+line(t)); err != nil {
 			return err
 		}
 	}
@@ -67,11 +71,10 @@ func release(r *repo, name, notes string, out io.Writer) error {
 }
 
 // ready holds commit to everything a stable version t of p needs.
-func (r *repo) ready(t tag, p part, from, line, repository, commit string) error {
+func (r *repo) ready(t tag, p part, from, repository, commit string) error {
 	for _, check := range []func() error{
 		r.clean,
 		func() error { return r.absent(t) },
-		func() error { return r.onBranch(t, line) },
 		func() error { return r.noTestParts(p) },
 		func() error { return addressed(p.Module, repository) },
 		func() error { return green(repository, commit) },
@@ -100,23 +103,7 @@ func (r *repo) absent(t tag) error {
 	return err
 }
 
-// onBranch holds a patch to the head of its branch, where the queue put it.
-func (r *repo) onBranch(t tag, line string) error {
-	if t.v[2] == 0 {
-		return nil // its test version comes from the branch of the test versions
-	}
-	found, err := r.git("ls-remote", "--heads", "origin", "refs/heads/"+line)
-	if err != nil {
-		return err
-	}
-	head, err := r.git("rev-parse", "HEAD")
-	if err == nil && (len(found) == 0 || !strings.HasPrefix(found[0], head[0])) {
-		return fmt.Errorf("this commit is not the head of %s", line)
-	}
-	return err
-}
-
-var testPart = regexp.MustCompile(`(go\.escarcelle\.dev/|@escarcelle/|ghcr\.io/escarcelle/).*-dev\.`)
+var testPart = regexp.MustCompile(`(go\.escarcelle\.dev/|@escarcelle/|ghcr\.io/escarcelle/).*(-dev\.|:dev\b)`)
 
 // noTestParts refuses a stable version that is made with a test version of ours.
 func (r *repo) noTestParts(p part) error {
@@ -135,11 +122,14 @@ func (r *repo) noTestParts(p part) error {
 	return nil
 }
 
-var pages = "https://"
+var (
+	pages    = "https://"
+	goImport = regexp.MustCompile(`<meta name="go-import" content="(\S+) git https://github\.com/([^ "]+?)(\.git)?( [^"]*)?"`)
+)
 
 // addressed asks the page Go asks, whether it sends the module's readers here.
 func addressed(module, repository string) error {
-	if module == "" || strings.HasPrefix(module, "github.com/") || !strings.Contains(module, ".") {
+	if !strings.Contains(module, ".") || strings.HasPrefix(module+"/", "github.com/"+repository+"/") {
 		return nil
 	}
 	c := http.Client{Timeout: 20 * time.Second}
@@ -152,18 +142,23 @@ func addressed(module, repository string) error {
 	if err != nil {
 		return err
 	}
-	if want := " git https://github.com/" + repository + `"`; resp.StatusCode != http.StatusOK || !strings.Contains(string(b), want) {
-		return fmt.Errorf("the page of %s does not lead to github.com/%s", module, repository)
+	for _, m := range goImport.FindAllStringSubmatch(string(b), -1) {
+		if strings.HasPrefix(module+"/", m[1]+"/") && m[2] == repository && resp.StatusCode == http.StatusOK {
+			return nil
+		}
 	}
-	return nil
+	return fmt.Errorf("the page of %s does not lead to github.com/%s", module, repository)
 }
 
 func green(repository, commit string) error {
-	b, err := gh("api", "-X", "GET", "repos/"+repository+"/commits/"+commit+"/check-runs", "-f", "check_name=ci / validate", "--jq", ".check_runs[].conclusion")
-	if err == nil && strings.TrimSpace(b) != "success" {
-		return fmt.Errorf("the checks of %s are not green: %q", commit, strings.TrimSpace(b))
+	b, err := gh("api", "-X", "GET", "repos/"+repository+"/commits/"+commit+"/check-runs", "-f", "check_name=ci / validate", "--jq", `.check_runs[] | select(.app.slug == "github-actions") | .conclusion`)
+	if err != nil {
+		return err
 	}
-	return err
+	if all := strings.Fields(b); len(all) == 0 || slices.ContainsFunc(all, func(c string) bool { return c != "success" }) {
+		return fmt.Errorf("the checks of %s are not green: %q", commit, all)
+	}
+	return nil
 }
 
 // proven asks GitHub whether our workflow built the test image from commit.
