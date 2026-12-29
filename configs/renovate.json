@@ -67,6 +67,7 @@
       "description": "Updates from outside come once a week, all in one pull request.",
       "matchPackageNames": ["*"],
       "groupName": "updates from outside",
+      "groupSlug": "updates-from-outside",
       "schedule": ["* 0-5 * * 1"]
     },
     {
@@ -91,7 +92,7 @@
     },
     {
       "description": "A new line of Go, such as 1.28, changes behaviour, so somebody reads it first.",
-      "matchDepNames": ["go", "golang"],
+      "matchDepNames": ["go", "golang", "golang/go"],
       "matchUpdateTypes": ["minor"],
       "groupName": "new line of Go",
       "automerge": false
@@ -132,15 +133,15 @@
       "automerge": false
     },
     {
-      "description": "A file of a release that changed while its version stayed is a warning: somebody looks why.",
-      "matchDatasources": ["github-release-attachments"],
+      "description": "A tag that names another commit while its version stayed is a warning: somebody looks why.",
+      "matchDatasources": ["github-tags"],
       "matchUpdateTypes": ["digest"],
       "groupName": null,
       "automerge": false
     },
     {
       "description": "compose.yaml is an example for people who run the image, and names its main version.",
-      "matchManagers": ["docker-compose"],
+      "matchFileNames": ["compose.yaml"],
       "enabled": false
     },
     {
