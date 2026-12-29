@@ -76,7 +76,7 @@
       "schedule": ["* 0-5 * * 1"]
     },
     {
-      "description": "A version from outside is three days old before it comes in, so that a hijacked one is found by others first. npm has this from the preset.",
+      "description": "A version from outside is three days old before it comes in, so that a hijacked one is found by others first. npm has this from the preset, and from npmrc for the packages behind the direct ones. A security fix whose own parts are released with it therefore waits for them.",
       "matchDatasources": ["github-tags", "github-releases", "github-release-attachments", "go", "pypi"],
       "minimumReleaseAge": "3 days"
     },
