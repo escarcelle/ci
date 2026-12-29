@@ -15,8 +15,9 @@
     "minimumReleaseAge": null,
     "constraintsFiltering": "none"
   },
-  "lockFileMaintenance": { "enabled": false },
-  "minimumReleaseAgePackageManagerSync": true,
+  "lockFileMaintenance": { "enabled": true, "schedule": ["* 0-5 * * 1"] },
+  "npmrc": "min-release-age=3\nmin-release-age-exclude[]=@escarcelle/*",
+  "toolSettings": { "minimumReleaseAgeExcludeSecurityUpdates": true },
   "prConcurrentLimit": 0,
   "prHourlyLimit": 0,
   "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths"],
@@ -75,7 +76,7 @@
       "schedule": ["* 0-5 * * 1"]
     },
     {
-      "description": "A version from outside is three days old before it comes in, so that a hijacked one is found by others first. npm has this from the preset.",
+      "description": "A version from outside is three days old before it comes in, so that a hijacked one is found by others first. npm has this from the preset, and from npmrc for the packages behind the direct ones. A security fix whose own parts are released with it therefore waits for them.",
       "matchDatasources": ["github-tags", "github-releases", "github-release-attachments", "go", "pypi"],
       "minimumReleaseAge": "3 days"
     },
@@ -164,6 +165,12 @@
       "matchBaseBranches": ["/^release\\/.+/"],
       "matchDatasources": ["golang-version"],
       "matchUpdateTypes": ["minor", "major"],
+      "enabled": false
+    },
+    {
+      "description": "Renewing a whole lock file is no security update either.",
+      "matchBaseBranches": ["/^release\\/.+/"],
+      "matchUpdateTypes": ["lockFileMaintenance"],
       "enabled": false
     }
   ]
