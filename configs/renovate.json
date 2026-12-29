@@ -12,9 +12,13 @@
     "enabled": true,
     "labels": ["dependencies", "security"],
     "schedule": ["at any time"],
-    "minimumReleaseAge": null
+    "minimumReleaseAge": null,
+    "constraintsFiltering": "none"
   },
-  "lockFileMaintenance": { "enabled": true, "schedule": ["* 0-5 * * 1"] },
+  "lockFileMaintenance": { "enabled": false },
+  "minimumReleaseAgePackageManagerSync": true,
+  "prConcurrentLimit": 0,
+  "prHourlyLimit": 0,
   "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths"],
   "customManagers": [
     {
@@ -98,6 +102,11 @@
       "automerge": false
     },
     {
+      "description": "A module that asks for a newer line of Go waits until that line is in. A security update does not wait for it.",
+      "matchDatasources": ["go"],
+      "constraintsFiltering": "strict"
+    },
+    {
       "description": "Our own parts follow the test versions, all of them in one pull request each night, without a wait.",
       "matchPackageNames": ["go.escarcelle.dev/**", "@escarcelle/**", "ghcr.io/escarcelle/**"],
       "groupName": "our own parts",
@@ -155,12 +164,6 @@
       "matchBaseBranches": ["/^release\\/.+/"],
       "matchDatasources": ["golang-version"],
       "matchUpdateTypes": ["minor", "major"],
-      "enabled": false
-    },
-    {
-      "description": "Renewing a whole lock file is no security update either.",
-      "matchBaseBranches": ["/^release\\/.+/"],
-      "matchUpdateTypes": ["lockFileMaintenance"],
       "enabled": false
     }
   ]
