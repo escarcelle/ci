@@ -16,8 +16,8 @@
     "constraintsFiltering": "none"
   },
   "lockFileMaintenance": { "enabled": true, "schedule": ["* 0-5 * * 1"] },
-  "minimumReleaseAgePackageManagerSync": true,
-  "npmrc": "min-release-age-exclude[]=@escarcelle/*",
+  "npmrc": "min-release-age=3\nmin-release-age-exclude[]=@escarcelle/*",
+  "toolSettings": { "minimumReleaseAgeExcludeSecurityUpdates": true },
   "prConcurrentLimit": 0,
   "prHourlyLimit": 0,
   "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths"],
