@@ -1,0 +1,170 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "How every repository of escarcelle is kept up to date. A repository needs no settings of its own.",
+  "extends": ["config:best-practices", ":semanticCommitTypeAll(chore)"],
+  "timezone": "Europe/Paris",
+  "baseBranchPatterns": ["$default", "/^release\\/.+/"],
+  "labels": ["dependencies"],
+  "automerge": true,
+  "platformAutomerge": true,
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "labels": ["dependencies", "security"],
+    "schedule": ["at any time"],
+    "minimumReleaseAge": null,
+    "constraintsFiltering": "none"
+  },
+  "lockFileMaintenance": { "enabled": false },
+  "minimumReleaseAgePackageManagerSync": true,
+  "prConcurrentLimit": 0,
+  "prHourlyLimit": 0,
+  "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "A version in a workflow or a Dockerfile, below a comment that names it: # renovate: datasource=... depName=...",
+      "managerFilePatterns": ["/^\\.github/workflows/.+\\.yaml$/", "/(^|/)Dockerfile$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>docker|npm|golang-version|github-releases|github-tags) depName=(?<depName>\\S+)( versioning=(?<versioning>\\S+))?\\s+(ARG )?[A-Z0-9_]+[:=] ?\"?([^\\s:\"]+:)?(?<currentValue>v?[0-9][^\\s@\"]*)(@(?<currentDigest>sha256:[0-9a-f]{64}))?"
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "The same for a file of a GitHub release, with its checksum in the line below the version. Renovate moves both.",
+      "managerFilePatterns": ["/^\\.github/workflows/.+\\.yaml$/", "/(^|/)Dockerfile$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>github-release-attachments) depName=(?<depName>\\S+)\\s+(ARG )?[A-Z0-9_]+[:=] ?(?<currentValue>v?[0-9]\\S*)\\s+(ARG )?[A-Z0-9_]+[:=] ?(?<currentDigest>[0-9a-f]{64})"
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "The script for licence texts, which a Dockerfile takes from ci by commit, with the version in a comment above it.",
+      "managerFilePatterns": ["/(^|/)Dockerfile$/"],
+      "matchStrings": [
+        "# (?<currentValue>v\\S+)\\s+ADD https://github\\.com/(?<depName>escarcelle/ci)\\.git#(?<currentDigest>[0-9a-f]{40}):licenses "
+      ],
+      "datasourceTemplate": "github-tags"
+    },
+    {
+      "customType": "regex",
+      "description": "A Go program that a workflow runs by its version.",
+      "managerFilePatterns": ["/^\\.github/workflows/.+\\.yaml$/"],
+      "matchStrings": ["go run (?<depName>\\S+)/cmd/[a-z]+@(?<currentValue>v[0-9.]+)"],
+      "datasourceTemplate": "go"
+    },
+    {
+      "customType": "regex",
+      "description": "A Python program that a workflow runs by its version.",
+      "managerFilePatterns": ["/^\\.github/workflows/.+\\.yaml$/"],
+      "matchStrings": ["pipx run (?<depName>[a-z-]+)==(?<currentValue>[0-9.]+)"],
+      "datasourceTemplate": "pypi"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "The tests of forgeapi open and close pull requests of their own there.",
+      "matchRepositories": ["escarcelle/forgeapi-sandbox"],
+      "enabled": false
+    },
+    {
+      "description": "Updates from outside come once a week, all in one pull request.",
+      "matchPackageNames": ["*"],
+      "groupName": "updates from outside",
+      "groupSlug": "updates-from-outside",
+      "schedule": ["* 0-5 * * 1"]
+    },
+    {
+      "description": "A version from outside is three days old before it comes in, so that a hijacked one is found by others first. npm has this from the preset.",
+      "matchDatasources": ["github-tags", "github-releases", "github-release-attachments", "go", "pypi"],
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "The same for images from Docker Hub, because an image runs with the rights of a build or a server. Other registries give no dates.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["/^(docker\\.io/)?[^./]+(/[^/]+)?$/"],
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "Go itself comes at once: a new patch nearly always closes a hole, and the check for known holes is red until it is in.",
+      "matchDatasources": ["golang-version"],
+      "rangeStrategy": "bump",
+      "separateMinorPatch": true,
+      "groupName": "Go",
+      "schedule": ["at any time"],
+      "minimumReleaseAge": null
+    },
+    {
+      "description": "A new line of Go, such as 1.28, changes behaviour, so somebody reads it first.",
+      "matchDepNames": ["go", "golang", "golang/go"],
+      "matchUpdateTypes": ["minor"],
+      "groupName": "new line of Go",
+      "automerge": false
+    },
+    {
+      "description": "A module that asks for a newer line of Go waits until that line is in. A security update does not wait for it.",
+      "matchDatasources": ["go"],
+      "constraintsFiltering": "strict"
+    },
+    {
+      "description": "Our own parts follow the test versions, all of them in one pull request each night, without a wait.",
+      "matchPackageNames": ["go.escarcelle.dev/**", "@escarcelle/**", "ghcr.io/escarcelle/**"],
+      "groupName": "our own parts",
+      "schedule": ["* 0-5 * * *"],
+      "minimumReleaseAge": null,
+      "ignoreUnstable": false,
+      "respectLatest": false
+    },
+    {
+      "description": "Renovate reads the tags of GitHub and of images loosely, and there every test version of 1.0.0 is the same.",
+      "matchPackageNames": ["escarcelle/ci", "ghcr.io/escarcelle/**"],
+      "versioning": "semver"
+    },
+    {
+      "description": "The version of ci moves once a week, so that a mistake in it shows in ci and the trial repositories first.",
+      "matchPackageNames": ["escarcelle/ci"],
+      "groupName": "ci",
+      "schedule": ["* 0-5 * * 1"],
+      "minimumReleaseAge": "1 day",
+      "ignoreUnstable": false
+    },
+    {
+      "description": "The trial repositories take each version of ci at once.",
+      "matchRepositories": ["escarcelle/trial-*"],
+      "matchPackageNames": ["escarcelle/ci"],
+      "schedule": ["at any time"],
+      "minimumReleaseAge": null
+    },
+    {
+      "description": "A new main version, or another package in place of one, stands alone and waits for somebody who reads what changes.",
+      "matchUpdateTypes": ["major", "replacement"],
+      "groupName": null,
+      "automerge": false
+    },
+    {
+      "description": "A tag that names another commit while its version stayed is a warning: somebody looks why.",
+      "matchDatasources": ["github-tags"],
+      "matchUpdateTypes": ["digest"],
+      "groupName": null,
+      "automerge": false
+    },
+    {
+      "description": "compose.yaml is an example for people who run the image, and names its main version.",
+      "matchFileNames": ["compose.yaml"],
+      "enabled": false
+    },
+    {
+      "description": "A released version gets security updates only. Renovate adds its rules for them after this one, and they turn the update on again. Go is decided in the next rule, because what is off here is never looked up.",
+      "matchBaseBranches": ["/^release\\/.+/"],
+      "matchDatasources": ["!golang-version"],
+      "enabled": false
+    },
+    {
+      "description": "Of Go it gets the patches, which count as security updates.",
+      "matchBaseBranches": ["/^release\\/.+/"],
+      "matchDatasources": ["golang-version"],
+      "matchUpdateTypes": ["minor", "major"],
+      "enabled": false
+    }
+  ]
+}
