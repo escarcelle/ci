@@ -2,7 +2,7 @@
 
 Checks and publishes the repositories of [escarcelle](https://github.com/escarcelle).
 
-A repository holds two short files, [`ci.yaml`](https://github.com/escarcelle/trial-app/blob/dev/.github/workflows/ci.yaml) and [`release.yaml`](https://github.com/escarcelle/trial-app/blob/dev/.github/workflows/release.yaml), which call the workflows here. Copy them from trial-app and change the minute in `cron`. Then `settings/apply.sh <repository>` sets the rules.
+A repository holds two short files, [`ci.yaml`](https://github.com/escarcelle/trial-app/blob/dev/.github/workflows/ci.yaml) and [`release.yaml`](https://github.com/escarcelle/trial-app/blob/dev/.github/workflows/release.yaml), which call the workflows here. Copy them from trial-app and change the minute in `cron`. Then `settings/apply.sh <repository>` sets the rules. [Renovate](https://docs.renovatebot.com/) keeps every repository up to date by `settings/renovate.json`, so a repository needs no file for it.
 
 ## What is checked
 
