@@ -222,13 +222,24 @@ func plan(r *repo, base string, out io.Writer) error {
 	return err
 }
 
+var (
+	wiregen   = regexp.MustCompile(`/wiregen(/v\d+)? v\d`)
+	generated = regexp.MustCompile(`\.go$|\.gen\.|(^|/)wiregen-manifest\.json$`)
+)
+
 // touched reports whether a change has to check p: one to a file of its own, to a module
 // its tests read, or to a go.mod below it, which changes what p holds as it comes or goes.
+// A module with a generator reads Go code anywhere, and writes files anywhere.
 func (r *repo) touched(p part, changed []string) (bool, error) {
 	reads, err := r.line(p.Dir, ".go-test-reads", r.modules())
+	if err != nil || !p.Code {
+		return slices.ContainsFunc(changed, func(f string) bool { return r.owner(f).Dir == p.Dir }), err
+	}
+	mod, err := os.ReadFile(path.Join(r.dir, p.Dir, goMod))
+	generates := wiregen.Match(mod)
 	return slices.ContainsFunc(changed, func(f string) bool {
 		owner := r.owner(f).Dir
-		return owner == p.Dir || slices.Contains(reads, owner) || path.Base(f) == goMod && strings.HasPrefix(f, p.prefix())
+		return owner == p.Dir || slices.Contains(reads, owner) || path.Base(f) == goMod && strings.HasPrefix(f, p.prefix()) || generates && generated.MatchString(f)
 	}), err
 }
 
