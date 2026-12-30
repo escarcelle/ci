@@ -1,0 +1,21 @@
+name: gitleaks
+description: Fetches gitleaks. In a repository without a .gitleaks.toml it reads the shared settings from here on.
+outputs:
+  bin:
+    description: The program.
+    value: ${{ steps.fetch.outputs.bin }}
+runs:
+  using: composite
+  steps:
+    - id: fetch
+      shell: bash
+      env:
+        # renovate: datasource=github-release-attachments depName=gitleaks/gitleaks
+        V: v8.30.1
+        SHA: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      run: |
+        curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/${V}/gitleaks_${V#v}_linux_x64.tar.gz" -o "$RUNNER_TEMP/gitleaks.tgz"
+        echo "${SHA}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
+        tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+        [ -f .gitleaks.toml ] || echo "GITLEAKS_CONFIG=$(cd "$GITHUB_ACTION_PATH/../../configs" && pwd)/gitleaks.toml" >>"$GITHUB_ENV"
+        echo "bin=$RUNNER_TEMP/gitleaks" >>"$GITHUB_OUTPUT"
