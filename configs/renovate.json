@@ -132,7 +132,7 @@
       "matchPackageNames": ["escarcelle/ci"],
       "groupName": "ci",
       "schedule": ["* 0-5 * * 1"],
-      "minimumReleaseAges": "1 day",
+      "minimumReleaseAge": "1 day",
       "ignoreUnstable": false
     },
     {
