@@ -28,10 +28,10 @@ func TestHouseNamesEachBrokenRule(t *testing.T) {
 		"web packages nobody publishes": {files: []string{"web/package.json", `{"name": "x", "private": true}`, "testdata/package.json", `{"name": "y"}`}},
 		"pages with a version for a title": {
 			files: []string{
-				"docs/a.md", "# A\n## Upgrading to v2.0.0\n### since 1.2.3-dev.4\n## v1.0.0\n",
+				"docs/a.md", "# A\n## Upgrading to v2.0.0\n```x``` y\n### since 1.2.3-dev.4\n## v1.0.0\n",
 				"docs/migrating.md", "## `v1.0.0-dev.1` to v1.0.0-dev.2\n## v3.3.0\n## The names of the keys\n",
 			},
-			want: []string{"docs/a.md,line=2", "docs/a.md,line=3", "docs/migrating.md,line=1", "docs/migrating.md,line=2"},
+			want: []string{"docs/a.md,line=2", "docs/a.md,line=4", "docs/migrating.md,line=1", "docs/migrating.md,line=2"},
 		},
 		"a generated file nothing makes": {files: []string{"web/types.gen.ts", "1"}, want: []string{"web/types.gen.ts"}},
 		"a generated file and its generator": {
@@ -40,6 +40,7 @@ func TestHouseNamesEachBrokenRule(t *testing.T) {
 		"a generated file and another use of wiregen": {
 			files: []string{
 				"web/types.gen.ts", "1", "main.go", "package main\n\nimport \"example.com/go/wiregen/v3/apiversion\"\n",
+				"cmd/x/main.go", "package main\n\n//go:generate go run ./cmd/wiregen\n",
 				"gen/main.go", "//go:build gen\n\npackage main\n\nimport \"example.com/go/wiregen/v3\"\n",
 			},
 			want: []string{"web/types.gen.ts"},
@@ -48,10 +49,10 @@ func TestHouseNamesEachBrokenRule(t *testing.T) {
 		"pages about versions that are not out": {
 			files: []string{
 				"docs/changes/v1.0.0.md", "", "docs/changes/v1.0.1-dev.1.md", "", "docs/changes/1.0.0-dev.9.md", "", "docs/plan.md", "",
-				"docs/migrating.md", "`git diff v1.0.0...v1.0.1 -- x`\n```sh\ngit diff --stat 'refs/tags/v1.0.0'..HEAD\ngit diff sub/v0.1.0..<new tag>\n```\n`git diff <old tag>..<new tag>`\n",
+				"docs/migrating.md", "`git diff v1.0.0...v1.0.1 -- x`\n```sh\ngit diff --stat 'refs/tags/v1.0.0'..HEAD\ngit diff sub/v0.1.0..<new tag>\n```\n`git diff <old tag>..<new tag>`\nRun git diff v1.0.0..v9.9.9. Or (git diff v1.0.0..v1.0.0).\n",
 				"sub/docs/v0.1.0.md", "",
 			},
-			want: []string{"docs/changes/v1.0.1-dev.1.md", "docs/migrating.md,line=1", "docs/migrating.md,line=4"},
+			want: []string{"docs/changes/v1.0.1-dev.1.md", "docs/migrating.md,line=1", "docs/migrating.md,line=4", "docs/migrating.md,line=7"},
 		},
 		"titles that name no version": {
 			files: []string{"docs/a.md", "## From 10.0.0.1 to the server\n## From the start\n````md\n```\n## From v1.0.0\n```\n## Since v1.0.0\n````\nFrom v1.0.0 on\n", "README.md", "## From v1.0.0\n"},

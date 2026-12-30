@@ -123,7 +123,7 @@ func (r *repo) packages() ([]string, error) {
 }
 
 var (
-	generator = regexp.MustCompile(`/wiregen(/v\d+)?([^/\w]|$)`) // in a comment too, for one that reaches it through another package
+	generator = regexp.MustCompile(`\w\.\w+/(\S*/)?wiregen(/v\d+)?([^/\w]|$)`) // in a comment too, for one that reaches it through another package
 	program   = regexp.MustCompile(`(?m)^package main\b`)
 	tagged    = regexp.MustCompile(`(?m)^//go:build `)
 	made      = regexp.MustCompile(`\.gen\.[^/]+$|(^|/)wiregen-manifest\.json$`)

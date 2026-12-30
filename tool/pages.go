@@ -143,10 +143,12 @@ func titled(text string, moving bool) []flaw {
 		l = strings.TrimRight(l, "\r\n")
 		if m := fence.FindStringSubmatch(l); m != nil {
 			switch {
-			case open == "":
+			case open != "":
+				if strings.HasPrefix(m[1], open) && m[2] == "" {
+					open = ""
+				}
+			case m[1][0] == '~' || !strings.Contains(m[2], "`"): // else it is code within a line
 				open = m[1]
-			case strings.HasPrefix(m[1], open) && m[2] == "":
-				open = ""
 			}
 			continue
 		}
@@ -169,7 +171,7 @@ func unknown(tags []string, text string) []flaw {
 				continue
 			}
 			for _, end := range ends {
-				end = strings.TrimPrefix(strings.TrimPrefix(strings.Trim(end, `*_'"`), "refs/"), "tags/")
+				end = strings.TrimPrefix(strings.TrimPrefix(strings.Trim(end, `*_'".,;:!?()[]`), "refs/"), "tags/")
 				if tagName.MatchString(end) && !slices.Contains(tags, end) {
 					found = append(found, flaw{number, end + " is not the name of a tag"})
 				}
