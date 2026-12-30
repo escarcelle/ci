@@ -36,6 +36,10 @@ jobs:
     timeout-minutes: 10
     outputs:
       build: ${{ steps.number.outputs.build }}
+      from: ${{ steps.number.outputs.from }}
+      image: ${{ steps.number.outputs.image }}
+      previous: ${{ steps.number.outputs.previous }}
+      stable: ${{ steps.number.outputs.stable }}
       work: ${{ steps.number.outputs.work }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -101,9 +105,48 @@ jobs:
         with:
           image: ${{ env.IMAGE }}
 
+  # The serious known holes that a stable version closes, for its release page. Trivy is
+  # a program of others, so it runs here, where nothing can be published. The page comes
+  # out without the list when this fails.
+  closed:
+    needs: [plan, image]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.stable != '' && needs.plan.outputs.image != '' && needs.plan.outputs.previous != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      before: ${{ steps.closed.outputs.before }}
+      holes: ${{ steps.closed.outputs.holes }}
+    steps:
+      - id: scan
+        uses: $/actions/scan
+      - id: closed
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          BEFORE: ${{ needs.plan.outputs.previous }}
+          FUNCTIONS: ${{ steps.scan.outputs.functions }}
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/${{ github.repository }}
+          NOW: ${{ needs.plan.outputs.from != '' && format(':{0}', needs.plan.outputs.from) || format('@{0}', needs.image.outputs.digest) }}
+          TRIVY: ${{ steps.scan.outputs.trivy }}
+          VERSION: ${{ needs.plan.outputs.image }}
+        run: |
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          docker pull -q "$IMAGE:$BEFORE"
+          # A version that has an image already keeps it, whatever was built since.
+          if docker pull -q "$IMAGE:$VERSION"; then NOW=:$VERSION; else docker pull -q "$IMAGE$NOW"; fi
+          docker logout ghcr.io
+          # shellcheck source=/dev/null
+          . "$FUNCTIONS"
+          closed "$IMAGE:$BEFORE" "$IMAGE$NOW" | tee "$RUNNER_TEMP/closed"
+          { echo "before=$BEFORE"; echo 'holes<<END'; cat "$RUNNER_TEMP/closed"; echo END; } >>"$GITHUB_OUTPUT"
+
   # Runs no code of the repository, because it holds every right to publish.
   publish:
-    needs: [plan, image, try]
+    needs: [plan, image, try, closed]
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.work == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -239,6 +282,8 @@ jobs:
           LATEST: ${{ steps.now.outputs.latest }}
           LISTED: ${{ steps.listed.outputs.bundle-path }}
           PROOF: ${{ steps.proof.outputs.bundle-path }}
+          CLOSED: ${{ needs.closed.outputs.holes }}
+          CLOSED_SINCE: ${{ needs.closed.outputs.before }}
           VERSION: ${{ steps.now.outputs.image }}
         run: |
           case $(gh release list -R "$GITHUB_REPOSITORY" -L 1000 --json tagName,isDraft --jq ".[] | select(.tagName == \"$STABLE\") | .isDraft") in
@@ -251,6 +296,17 @@ jobs:
             gh api "$tag" --jq .message | sed '/^-----BEGIN /,$d' >"$notes"
           else
             echo 'Updates of parts from outside. Nothing else changes.' >"$notes"
+          fi
+          if [ -n "$PREVIOUS" ] && [ -n "$VERSION" ]; then
+            if [ "$CLOSED_SINCE" = "$PREVIOUS" ]; then
+              closed=$(grep -xE '[A-Z]+-[A-Za-z0-9-]+ [A-Za-z0-9@._:/+-]+' <<<"$CLOSED") || true
+              [ -z "$closed" ] || {
+                printf '\nSerious known holes of %s that this version closes, as found on amd64:\n\n' "$PREVIOUS"
+                awk '$1 == id { printf ", `%s`", $2; next } { printf "%s- [%s](https://osv.dev/vulnerability/%s) in `%s`", id ? "\n" : "", $1, $1, $2; id = $1 } END { print "" }' <<<"$closed"
+              } >>"$notes"
+            else
+              echo "::warning::The search for known holes of $PREVIOUS did not end well, so the release page does not name the ones that are closed"
+            fi
           fi
           # Every part from outside whose version changed: for an image from the list it
           # carries (SBOM), for a Go module from its go.mod.

@@ -19,6 +19,15 @@ holes() { # <image>
     | jq -r '[.Results[]?.Vulnerabilities[]? | "\(.VulnerabilityID) \(.PkgName)"] | unique[]' | LC_ALL=C sort
 }
 
+# Serious holes of the first image that are nowhere in the second, not even as one
+# of a lower level or one that nobody has repaired yet.
+closed() { # <image before> <image now>
+  holes "$1" >"$RUNNER_TEMP/before"
+  trivy --skip-db-update --scanners vuln --format json "$2" \
+    | jq -r '[.Results[]?.Vulnerabilities[]?.VulnerabilityID] | unique[]' >"$RUNNER_TEMP/still"
+  awk 'FILENAME == ARGV[1] { still[$1]; next } !($1 in still)' "$RUNNER_TEMP/still" "$RUNNER_TEMP/before"
+}
+
 # What the image is made of, without the repository's own code: "musl 1.2.6-r7".
 parts() { # <image>
   trivy --format cyclonedx "$1" \
