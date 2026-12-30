@@ -2,7 +2,7 @@
 
 Checks and publishes the repositories of [escarcelle](https://github.com/escarcelle).
 
-A repository holds two short files, [`ci.yaml`](https://github.com/escarcelle/trial-app/blob/dev/.github/workflows/ci.yaml) and [`release.yaml`](https://github.com/escarcelle/trial-app/blob/dev/.github/workflows/release.yaml), which call the workflows here. Copy them from trial-app and change the minute in `cron`. Then `settings/apply.sh <repository>` sets the rules. [Renovate](https://docs.renovatebot.com/) keeps every repository up to date by `configs/renovate.json`, so a repository needs no file for it.
+A repository holds two short files, [`ci.yaml`](https://github.com/escarcelle/trial-app/blob/dev/.github/workflows/ci.yaml) and [`release.yaml`](https://github.com/escarcelle/trial-app/blob/dev/.github/workflows/release.yaml), which call the workflows here. Copy them from trial-app and change the minute in `cron`. Then `settings/apply.sh <repository>` sets the rules and turns on GitHub's own search for faults in code (CodeQL), with its larger set of questions. [Renovate](https://docs.renovatebot.com/) keeps every repository up to date by `configs/renovate.json`, so a repository needs no file for it.
 
 ## What is checked
 
@@ -11,8 +11,9 @@ Every pull request runs only the parts it touches. A change to a workflow, and t
 | Part | Checks |
 | --- | --- |
 | Every repository | actionlint, zizmor, and gitleaks over each commit of a request |
-| Each Go module | `go mod tidy`, tests with the race detector, golangci-lint, govulncheck, and the licences of what it uses. In a repository that is not under the GPL itself, one like the GPL stops the request. An exception is its name, such as `LGPL-3.0-only`, in a file `.trivyignore` of the module, below a comment that says why |
+| Each Go module | `go mod tidy`, tests with the race detector, SQLite with the libc it was translated for, golangci-lint, govulncheck, and the licences of what it uses. In a repository that is not under the GPL itself, one like the GPL stops the request. An exception is its name, such as `LGPL-3.0-only`, in a file `.trivyignore` of the module, below a comment that says why |
 | Shell scripts | shellcheck, shfmt, and `tests/shell/run.sh` where there is one |
+| Python scripts, with every change | ruff with its usual rules, or those of a `ruff.toml` in the repository |
 | `Dockerfile` | hadolint, a build, the repository's own tests of the image, and a search for passwords in it. A serious hole that the request brings into the image is a warning |
 | `alerts/` | promtool with its tests, lokitool |
 | Markdown, with every change | markdownlint, and lychee for the links inside the repository |
@@ -62,7 +63,7 @@ Once a day the published images are scanned. If a new build closes a serious hol
 - Before the first stable version: `v1.0.0-dev.1`, `-dev.2` and so on. After the stable `v1.2.0`: `v1.3.0-dev.1` and so on.
 - A new main version of a Go module begins when its module path ends in `/v2`. For an image, start `release.yaml` by hand with `start`.
 - A Go module in a folder of its own has numbers of its own, `folder/v1.0.0-dev.1`, and its own branch, `release/folder/1.0`.
-- A change to tests, Markdown files or workflows alone makes no new version. A repository with neither a Go module nor an image, such as this one, is numbered as a whole, workflows included.
+- A change to tests, workflows or Markdown files alone makes no new version, except to a text that a program carries inside itself (`//go:embed`). A repository with neither a Go module nor an image, such as this one, is numbered as a whole, workflows included.
 
 ### Make a stable version
 

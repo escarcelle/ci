@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -56,6 +57,8 @@ func run(args []string, out io.Writer) error {
 	return fmt.Errorf("unknown command %q", args[0])
 }
 
+const goMod = "go.mod"
+
 // repo is what the working tree and its tags hold.
 type repo struct {
 	dir   string
@@ -94,7 +97,7 @@ func load(dir string) (*repo, error) {
 	r.files = files
 	image := slices.Contains(files, "Dockerfile")
 	for _, f := range files {
-		if path.Base(f) != "go.mod" || strings.Contains("/"+f, "/testdata/") {
+		if path.Base(f) != goMod || strings.Contains("/"+f, "/testdata/") {
 			continue
 		}
 		b, readErr := os.ReadFile(path.Join(dir, f))
@@ -169,12 +172,15 @@ func plan(r *repo, base string, out io.Writer) error {
 	var modules []string
 	image := false
 	for _, p := range r.parts {
-		mine := func(f string) bool { return r.owner(f).Dir == p.Dir }
+		mine := func(f string) bool {
+			// A go.mod that comes or goes also changes what the module around it holds.
+			return r.owner(f).Dir == p.Dir || path.Base(f) == goMod && strings.HasPrefix(f, p.prefix())
+		}
 		if p.Module != "" && (all || slices.ContainsFunc(changed, mine)) {
 			modules = append(modules, p.Dir)
 		}
 		// A build may copy any file of the repository, other modules included.
-		image = image || p.Image && (all || slices.ContainsFunc(changed, ships))
+		image = image || p.Image && (all || slices.ContainsFunc(changed, r.ships))
 	}
 	touched := func(is func(string) bool) bool {
 		return slices.ContainsFunc(changed, is) || all && slices.ContainsFunc(r.files, is)
@@ -187,10 +193,43 @@ func plan(r *repo, base string, out io.Writer) error {
 	return err
 }
 
-// ships reports whether a change to f reaches somebody who uses the part.
-func ships(f string) bool {
+// ships reports whether a change to f reaches somebody who uses the part. A text
+// does when a program carries it inside itself.
+func (r *repo) ships(f string) bool {
 	return !strings.HasPrefix(f, ".github/") && !strings.HasSuffix(f, "_test.go") &&
-		!strings.HasSuffix(f, ".md") && !strings.Contains("/"+f, "/testdata/")
+		!strings.Contains("/"+f, "/testdata/") && (!strings.HasSuffix(f, ".md") || r.embedded(f))
+}
+
+var embed = regexp.MustCompile(`(?m)^[ \t]*//go:embed (.+)$`)
+
+func (r *repo) embedded(f string) bool {
+	return slices.ContainsFunc(r.files, func(source string) bool {
+		// A pattern may also name a folder above f.
+		for name := f; name != "."; name = path.Dir(name) {
+			if slices.ContainsFunc(r.embeds(source), func(pattern string) bool { ok, _ := path.Match(pattern, name); return ok }) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+// embeds are the patterns a Go file names in //go:embed, from the root of the repository.
+func (r *repo) embeds(source string) []string {
+	if !strings.HasSuffix(source, ".go") || strings.HasSuffix(source, "_test.go") {
+		return nil
+	}
+	b, err := os.ReadFile(path.Join(r.dir, source))
+	if err != nil {
+		return nil
+	}
+	var patterns []string
+	for _, line := range embed.FindAllSubmatch(b, -1) {
+		for pattern := range strings.FieldsSeq(string(line[1])) {
+			patterns = append(patterns, path.Join(path.Dir(source), strings.TrimPrefix(strings.Trim(pattern, "\"`"), "all:")))
+		}
+	}
+	return patterns
 }
 
 // changed reports whether p holds something its last version does not.
@@ -208,9 +247,9 @@ func (r *repo) shipped(p part, last tag) ([]string, error) {
 	files, err := r.git("diff", "--name-only", "--no-renames", last.name, "HEAD")
 	return slices.DeleteFunc(files, func(f string) bool {
 		if p.Whole {
-			return !ships(strings.TrimPrefix(f, ".github/"))
+			return !r.ships(strings.TrimPrefix(f, ".github/"))
 		}
-		return !ships(f) || !p.Image && r.owner(f).Dir != p.Dir
+		return !r.ships(f) || !p.Image && r.owner(f).Dir != p.Dir
 	}), err
 }
 
