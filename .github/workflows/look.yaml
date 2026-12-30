@@ -241,6 +241,29 @@ jobs:
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: bash "$CONFIGS/mutants.sh" "$RUNNER_TEMP/found"
 
+  # A publication runs after the merge, when nobody watches any more. The newest one of
+  # dev, of the patches and of the stable versions has to have ended well, for the
+  # repository as a whole and for each module with numbers of its own.
+  published:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f .github/workflows/release.yaml ] || exit 0
+          gh run list --workflow release.yaml --limit 1000 --json status,conclusion,createdAt,headBranch,url >"$RUNNER_TEMP/runs"
+          # GitHub calls it cancelled when a job took too long, so that counts as failed.
+          failed=$(jq -r 'group_by(.headBranch | sub("v?[0-9][0-9.]*$"; ""))[]
+            | max_by(.createdAt) | select(.status == "completed" and .conclusion != "success") | "\(.headBranch): \(.url)"' "$RUNNER_TEMP/runs")
+          [ -z "$failed" ] || { echo '::error::These publications failed. Repair what the run names, or start its failed jobs again. When a newer version took its place, delete the run:'; echo "$failed"; exit 1; }
+
   image:
     strategy:
       fail-fast: false
@@ -306,7 +329,7 @@ jobs:
           [ ! -s why ] || gh workflow run release.yaml -R "$GITHUB_REPOSITORY" --ref "$branch" -f rebuild=true
 
   tell:
-    needs: [days, fuzz, history, links, mutants, score, image]
+    needs: [days, fuzz, history, links, mutants, score, published, image]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
