@@ -16,7 +16,7 @@ runs:
       run: |
         mkdir "$RUNNER_TEMP/gitleaks"
         cd "$RUNNER_TEMP/gitleaks"
-        curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/${V}/gitleaks_${V#v}_linux_x64.tar.gz" -o tgz
+        curl -fsSL --retry 7 --retry-max-time 150 --retry-all-errors "https://github.com/gitleaks/gitleaks/releases/download/${V}/gitleaks_${V#v}_linux_x64.tar.gz" -o tgz
         echo "${SHA}  tgz" | sha256sum -c -
         tar -xzf tgz gitleaks
         cat >run <<EOF
