@@ -88,6 +88,7 @@ func TestNumberPublishesAPatchByItselfOnlyForDependencies(t *testing.T) {
 	h.git("tag", "v1.1.0", "v1.0.0")
 	h.want(nothing, "number", r10)
 	h.git("tag", "--delete", "v1.1.0")
+	h.want(stable(`["v1.0.3"]`, "v1.0.3", "v1.0 v1 latest", "", "v1.0.3", "v1.0.2", true), "number", r10)
 	h.git("tag", "v2.0.0", "HEAD~1") // since then only a part from outside changed
 	h.want(nothing, "number", r10)
 }
@@ -205,8 +206,8 @@ func TestReleaseLooksForTestPartsInWhatItShips(t *testing.T) {
 	s = newShelf(t)
 	s.commit(append(files, "Dockerfile", "1")...)
 	s.git("tag", "v1.0.0-dev.1")
-	if err := s.release("v1.0.0"); err == nil {
-		t.Error("an image was made although one of its modules needs a test version")
+	if err := s.release("v1.0.0"); err == nil || !strings.HasPrefix(err.Error(), "sub/go.mod names a test version") {
+		t.Errorf("an image with a module that needs a test version: %v", err)
 	}
 }
 

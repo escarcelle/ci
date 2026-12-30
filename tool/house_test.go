@@ -52,8 +52,8 @@ func TestHouseNamesEachBrokenRule(t *testing.T) {
 			},
 			want: []string{"web/types.gen.ts"},
 		},
-		"a page with two comparisons in a line": {
-			files: []string{"docs/migrating.md", "`git diff v1.0.0..v1.0.0` or `git diff v1.0.0..v9.0.0`\n"},
+		"a page with several comparisons in a line": {
+			files: []string{"docs/migrating.md", "`git diff v1.0.0..v1.0.0` or `git diff v1.0.0..v9.0.0` or `git diff v1.0.0..v1.0.0`\n"},
 			want:  []string{"docs/migrating.md,line=1"},
 		},
 		"a title behind a block that looks closed": {

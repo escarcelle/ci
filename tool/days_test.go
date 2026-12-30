@@ -91,7 +91,7 @@ func TestDueMakesUpForANightThatWasLeftOut(t *testing.T) {
 	}
 	for i := range 60 {
 		name, months := fmt.Sprintf("escarcelle/%d", i), 0
-		for day := range 28 {
+		for day := range 31 {
 			if _, month := due(name, begin.AddDate(0, 0, day-1), begin.AddDate(0, 0, day)); month {
 				months++
 			}
