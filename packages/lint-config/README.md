@@ -48,12 +48,12 @@ In `package.json`:
   "prettier": "@escarcelle/lint-config/prettier",
   "stylelint": {
     "extends": "@escarcelle/lint-config/stylelint",
-    "referenceFiles": ["src/**/*.css", "node_modules/@escarcelle/ui/css/system.css"]
+    "referenceFiles": ["src/**/*.css"]
   }
 }
 ```
 
-`referenceFiles` names the stylesheets that define your custom properties, your own and those of a package you use. A variable that none of them defines is an error. Prettier changes a `*.md` file only if it begins with `<!-- @format -->` or `<!-- @prettier -->`.
+`referenceFiles` names the stylesheets that define your custom properties. A variable that none of them defines is an error. If you use `@escarcelle/ui`, add `node_modules/@escarcelle/ui/css/system.css`. Each entry must match a file. Prettier changes a `*.md` file only if it begins with `<!-- @format -->` or `<!-- @prettier -->`.
 
 ## html-validate
 
