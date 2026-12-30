@@ -97,7 +97,10 @@ jobs:
           package-manager-cache: false
       - run: go mod verify
       - run: go mod tidy -diff
-      - run: go test -race ./...
+      - run: go test -race -count=1 ./...
+      - name: go vet, for both kinds of machine
+        if: ${{ !cancelled() }}
+        run: go vet ./... && GOARCH=arm64 go vet ./...
       - name: SQLite with the libc it was translated for
         if: ${{ !cancelled() }}
         run: |
@@ -127,7 +130,7 @@ jobs:
           CONFIGS: ${{ steps.citool.outputs.configs }}
         run: |
           # What go list leaves out differs where a tag matters.
-          out() { go list -f '{{.ImportPath}} {{.IgnoredGoFiles}} {{.IgnoredOtherFiles}}' "$@" ./...; }
+          out() { go list -e -f '{{.ImportPath}} {{.IgnoredGoFiles}} {{.IgnoredOtherFiles}}' "$@" ./...; }
           lint() { "$RUNNER_TEMP/golangci-lint" run --config "$CONFIGS/golangci.yaml" "$@"; }
           failed=
           plain=$(out)
@@ -140,12 +143,13 @@ jobs:
             fi
             echo "with $tags"
             lint --build-tags "$tags" || failed="$failed $tags"
-            go test -tags "$tags" ./... || failed="$failed $tags"
+            go vet -tags "$tags" ./... || failed="$failed $tags"
+            go test -count=1 -tags "$tags" ./... || failed="$failed $tags"
           done
           for os in $([ ! -f .go-os ] || tr , ' ' <.go-os); do
             echo "for $os"
             GOOS=$os lint || failed="$failed $os"
-            GOOS=$os GOARCH=arm64 go vet ./... || failed="$failed $os"
+            { GOOS=$os go vet ./... && GOOS=$os GOARCH=arm64 go vet ./...; } || failed="$failed $os"
           done
           [ -z "$failed" ] || { echo "::error::These did not pass:$failed"; exit 1; }
       - name: Known holes (govulncheck)
@@ -167,22 +171,22 @@ jobs:
           . "$FUNCTIONS"
           GOMODCACHE=$(go env GOMODCACHE) licences
 
-  # A web package brings its own checks: the scripts typecheck, lint and test, and
-  # every typecheck:... and lint:... beside them.
   go-elsewhere:
     needs: plan
     if: needs.plan.outputs.systems != '[]'
-    strategy:
+    outputs:
+      crashed: ${{ steps.test.outputs.crashed }}
+    strategy: &parts
       fail-fast: false
       matrix:
         part: ${{ fromJSON(needs.plan.outputs.systems) }}
-    runs-on: ${{ matrix.part.os == 'darwin' && 'macos-latest' || 'windows-latest' }}
+    runs-on: &system ${{ matrix.part.os == 'darwin' && 'macos-latest' || 'windows-latest' }}
     timeout-minutes: 30
-    defaults:
+    defaults: &folder
       run:
         shell: bash
         working-directory: ${{ matrix.part.dir }}
-    steps:
+    steps: &tests
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -190,12 +194,26 @@ jobs:
         with:
           go-version-file: ${{ matrix.part.dir }}/go.mod
           cache-dependency-path: ${{ matrix.part.dir }}/go.sum
-      - run: |
-          go test -race ./... 2>&1 | tee "$RUNNER_TEMP/log" && exit 0
-          ! grep -q 'exception dispatched below goroutine stack bottom' "$RUNNER_TEMP/log" ||
-            echo '::error title=A fault of Go itself::Some Windows machines crash Go, https://github.com/golang/go/issues/81238. Start this job again, it gets another machine.'
+      - run: go mod verify
+      - id: test
+        run: |
+          go test -race -count=1 ./... 2>&1 | tee "$RUNNER_TEMP/log" && exit 0
+          ! grep -q 'exception dispatched below goroutine stack bottom' "$RUNNER_TEMP/log" || echo crashed=true >>"$GITHUB_OUTPUT"
           exit 1
 
+  # Some Windows machines crash Go, https://github.com/golang/go/issues/81238. Then
+  # everything runs once more, on other machines.
+  go-elsewhere-again:
+    needs: [plan, go-elsewhere]
+    if: failure() && needs.go-elsewhere.outputs.crashed == 'true'
+    strategy: *parts
+    runs-on: *system
+    timeout-minutes: 30
+    defaults: *folder
+    steps: *tests
+
+  # A web package brings its own checks: the scripts typecheck, lint and test, and
+  # every typecheck:... and lint:... beside them.
   web:
     needs: plan
     if: needs.plan.outputs.web != '[]'
@@ -412,7 +430,7 @@ jobs:
 
   # A part that plan left out is fine; anything else that did not succeed is not.
   validate:
-    needs: [plan, go, go-elsewhere, web, shell, alerts, texts, image]
+    needs: [plan, go, go-elsewhere, go-elsewhere-again, web, shell, alerts, texts, image]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -421,4 +439,5 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
-          jq -e '.plan.result == "success" and all(.[]; .result == "success" or .result == "skipped")' <<<"$NEEDS"
+          jq -e 'if ."go-elsewhere-again".result == "success" then del(."go-elsewhere") else . end
+            | .plan.result == "success" and all(.[]; .result == "success" or .result == "skipped")' <<<"$NEEDS"
