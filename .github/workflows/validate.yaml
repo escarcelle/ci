@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       modules: ${{ steps.plan.outputs.modules }}
+      web: ${{ steps.plan.outputs.web }}
       image: ${{ steps.plan.outputs.image }}
       shell: ${{ steps.plan.outputs.shell }}
       alerts: ${{ steps.plan.outputs.alerts }}
@@ -44,6 +45,11 @@ jobs:
         run: |
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -ignore '"\$/' -ignore 'unexpected key "queue"'
           pipx run zizmor==1.30.0 --offline .
+      - name: Known holes in what the request brings (dependency review)
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.repository.private }}
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
       - name: Python scripts (ruff)
         if: ${{ !cancelled() }}
         run: pipx run ruff==0.17.8 check --target-version py315 .
@@ -119,15 +125,106 @@ jobs:
       - id: scan
         if: ${{ !cancelled() }}
         uses: $/actions/scan
-      # A repository that is under the GPL itself may use such code.
       - name: Licences that would bind this code (GPL and the like)
         if: ${{ !cancelled() }}
         env:
+          FUNCTIONS: ${{ steps.scan.outputs.functions }}
           TRIVY: ${{ steps.scan.outputs.trivy }}
         run: |
-          ! grep -qE 'GNU (AFFERO )?GENERAL PUBLIC LICENSE' "$GITHUB_WORKSPACE/LICENSE" || exit 0
-          docker run --rm -w /module -v "$PWD:/module:ro" -v "$(go env GOMODCACHE):/root/go/pkg/mod:ro" "$TRIVY" \
-            fs --quiet --scanners license --severity HIGH,CRITICAL --exit-code 1 .
+          # shellcheck source=/dev/null
+          . "$FUNCTIONS"
+          GOMODCACHE=$(go env GOMODCACHE) licences
+
+  # A web package brings its own checks: the scripts typecheck, lint and test, and
+  # every typecheck:... and lint:... beside them.
+  web:
+    needs: plan
+    if: needs.plan.outputs.web != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: ${{ fromJSON(needs.plan.outputs.web) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ${{ matrix.leg.dir }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.leg.node }}
+          cache: npm
+          cache-dependency-path: ${{ matrix.leg.dir }}/package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: The browsers its tests need
+        if: matrix.leg.browsers != ''
+        env:
+          BROWSERS: ${{ matrix.leg.browsers }}
+        run: |
+          IFS=, read -ra browsers <<<"$BROWSERS"
+          npx --no-install playwright install "${browsers[@]}"
+          # GitHub's machine has the libraries of Chromium already.
+          read -ra others <<<"$(printf '%s\n' "${browsers[@]}" | grep -vx chromium | xargs)"
+          [ "${#others[@]}" -gt 0 ] || exit 0
+          # As root, because only root may end the apt-get of a try that hangs. A living one
+          # keeps its lock from every further try.
+          for _ in 1 2 3; do
+            sudo env "PATH=$PATH" timeout -k 30 180 npx --no-install playwright install-deps "${others[@]}" && exit 0
+            sudo dpkg --configure -a || true
+          done
+          exit 1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: matrix.leg.server != ''
+        with:
+          go-version: stable
+          cache: false
+      - name: The Go program its tests start
+        if: matrix.leg.server != ''
+        env:
+          GOTOOLCHAIN: auto # the runner gets a new patch of Go some hours late
+          SERVER: ${{ matrix.leg.server }}
+          TAGS: ${{ matrix.leg.serverTags }}
+        run: go build -C "$SERVER" -tags "$TAGS" -o "$RUNNER_TEMP/server" .
+      - name: Types and style
+        if: matrix.leg.checks
+        run: |
+          failed=
+          for script in $(jq -r '.scripts | keys[] | select(test("^(typecheck|lint)(:|$)") and . != "lint:fix")' package.json); do
+            echo "::group::npm run $script"
+            npm run --silent "$script" || failed="$failed $script"
+            echo '::endgroup::'
+          done
+          [ -z "$failed" ] || { echo "::error::These did not pass:$failed"; exit 1; }
+      - name: Tests
+        if: ${{ !cancelled() }}
+        env:
+          SHARD: ${{ matrix.leg.shard }}
+          CPLIEGER_BROWSERS: ${{ matrix.leg.browsers }}
+          SSE_FIXTURE: ${{ matrix.leg.server && format('{0}/server', runner.temp) }}
+        run: npm test ${SHARD:+-- "--shard=$SHARD"}
+      # A new hole is mostly not the fault of the request that meets it first, so there
+      # it is only told. The night fails with it.
+      - name: Known holes in what it ships
+        if: ${{ !cancelled() && matrix.leg.checks }}
+        run: |
+          npm audit --omit=dev --audit-level=high && exit 0
+          [ "$GITHUB_EVENT_NAME" != schedule ] || exit 1
+          echo '::warning title=Known holes::npm audit found a serious hole in what this package ships, or could not look'
+      - id: scan
+        if: ${{ !cancelled() && matrix.leg.checks }}
+        uses: $/actions/scan
+      - name: Licences that would bind this code (GPL and the like)
+        if: ${{ !cancelled() && matrix.leg.checks }}
+        env:
+          FUNCTIONS: ${{ steps.scan.outputs.functions }}
+          TRIVY: ${{ steps.scan.outputs.trivy }}
+        run: |
+          # shellcheck source=/dev/null
+          . "$FUNCTIONS"
+          licences
 
   shell:
     needs: plan
@@ -256,7 +353,7 @@ jobs:
 
   # A part that plan left out is fine; anything else that did not succeed is not.
   validate:
-    needs: [plan, go, shell, alerts, texts, image]
+    needs: [plan, go, web, shell, alerts, texts, image]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

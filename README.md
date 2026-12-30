@@ -10,13 +10,25 @@ Every pull request runs only the parts it touches. A change to a workflow, and t
 
 | Part | Checks |
 | --- | --- |
-| Every repository | actionlint, zizmor, and gitleaks over each commit of a request |
+| Every repository | actionlint, zizmor, gitleaks over each commit of a request, and no dependency with a serious known hole that the request brings |
 | Each Go module | `go mod tidy`, tests with the race detector, SQLite with the libc it was translated for, golangci-lint, govulncheck, and the licences of what it uses. In a repository that is not under the GPL itself, one like the GPL stops the request. An exception is its name, such as `LGPL-3.0-only`, in a file `.trivyignore` of the module, below a comment that says why |
+| Each web package, a folder whose `package.json` has scripts | its own scripts `typecheck`, `lint` and `test`, with every `typecheck:…` and `lint:…` beside them, licences as for Go, and known holes in what it ships (npm audit), which only the night fails for |
 | Shell scripts | shellcheck, shfmt, and `tests/shell/run.sh` where there is one |
 | Python scripts, with every change | ruff with its usual rules, or those of a `ruff.toml` in the repository |
 | `Dockerfile` | hadolint, a build, the repository's own tests of the image, and a search for passwords in it. A serious hole that the request brings into the image is a warning |
 | `alerts/` | promtool with its tests, lokitool |
 | Markdown, with every change | markdownlint, and lychee for the links inside the repository |
+
+A web package may say more in its `package.json`:
+
+- `"ci": {"browsers": ["chromium", "firefox"]}`: the browsers its tests need. They get them in the variable `CPLIEGER_BROWSERS`, separated by commas. Without this it is Chromium, when the package uses Playwright.
+- `"ci": {"shards": 3}`: its tests run in three jobs side by side, by `--shard` of Vitest.
+- `"ci": {"server": "../internal/ssefixture", "serverTags": "functional"}`: the folder of a Go program its tests start. It is built, and the tests get its path in `SSE_FIXTURE`.
+- `"engines": {"node": ">=22"}`: its tests run on that Node.js too, beside the newest one with long support.
+
+A change in the folder around a package runs its checks as well, because tests often read what lies beside them. A package with stylesheets needs a `lint` script that runs stylelint.
+
+Install scripts of other packages do not run (`npm ci --ignore-scripts`).
 
 The tests of an image are one of two files, or both:
 

@@ -72,13 +72,14 @@ type repo struct {
 type part struct {
 	Dir    string
 	Module string // empty without a go.mod
+	Code   bool   // false for a go.mod that only keeps a folder out of the module around it
 	Image  bool
 	Whole  bool
 }
 
 // published is false for a tool of the repository, a module whose path has no dot.
 func (p part) published() bool {
-	return p.Image || p.Whole || strings.Contains(p.Module, ".")
+	return p.Image || p.Whole || p.Code && strings.Contains(p.Module, ".")
 }
 
 func (p part) prefix() string {
@@ -109,6 +110,11 @@ func load(dir string) (*repo, error) {
 			return nil, fmt.Errorf("%s names no module", f)
 		}
 		r.parts = append(r.parts, part{Dir: path.Dir(f), Module: m})
+	}
+	for i, p := range r.parts {
+		r.parts[i].Code = slices.ContainsFunc(files, func(f string) bool {
+			return strings.HasSuffix(f, ".go") && !strings.Contains("/"+f, "/testdata/") && r.owner(f) == p
+		})
 	}
 	if i := slices.IndexFunc(r.parts, func(p part) bool { return p.Dir == "." }); i >= 0 {
 		r.parts[i].Image = image
@@ -159,15 +165,21 @@ func (r *repo) owner(f string) part {
 	return best
 }
 
+// since are the files that changed since base, and whether everything is to be
+// checked: without a base, and when a workflow changed.
+func (r *repo) since(base string) (changed []string, all bool, err error) {
+	if base == "" {
+		return r.files, true, nil
+	}
+	changed, err = r.git("diff", "--name-only", "--no-renames", base+"...HEAD")
+	return changed, slices.ContainsFunc(changed, func(f string) bool { return strings.HasPrefix(f, ".github/workflows/") }), err
+}
+
 // plan writes the parts a pull request has to check.
 func plan(r *repo, base string, out io.Writer) error {
-	changed, all := r.files, true
-	if base != "" {
-		var err error
-		if changed, err = r.git("diff", "--name-only", "--no-renames", base+"...HEAD"); err != nil {
-			return err
-		}
-		all = slices.ContainsFunc(changed, func(f string) bool { return strings.HasPrefix(f, ".github/workflows/") })
+	changed, all, err := r.since(base)
+	if err != nil {
+		return err
 	}
 	var modules []string
 	image := false
@@ -176,7 +188,7 @@ func plan(r *repo, base string, out io.Writer) error {
 			// A go.mod that comes or goes also changes what the module around it holds.
 			return r.owner(f).Dir == p.Dir || path.Base(f) == goMod && strings.HasPrefix(f, p.prefix())
 		}
-		if p.Module != "" && (all || slices.ContainsFunc(changed, mine)) {
+		if p.Code && (all || slices.ContainsFunc(changed, mine)) {
 			modules = append(modules, p.Dir)
 		}
 		// A build may copy any file of the repository, other modules included.
@@ -189,7 +201,11 @@ func plan(r *repo, base string, out io.Writer) error {
 	alerts := touched(func(f string) bool { return strings.HasPrefix(f, "alerts/") })
 	// Any file may be the one a text links to.
 	texts := slices.ContainsFunc(r.files, func(f string) bool { return strings.HasSuffix(f, ".md") })
-	_, err := fmt.Fprintf(out, "modules=%s\nimage=%t\nshell=%t\nalerts=%t\ntexts=%t\n", list(modules), image, shell, alerts, texts)
+	web, err := r.web(changed, all)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "modules=%s\nweb=%s\nimage=%t\nshell=%t\nalerts=%t\ntexts=%t\n", list(modules), web, image, shell, alerts, texts)
 	return err
 }
 

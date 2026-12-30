@@ -86,6 +86,23 @@ const (
 	nested = "module example.com/lib/sub\n"
 )
 
+func TestAModuleWithoutGoIsOnlyABorder(t *testing.T) {
+	h := newHistory(t)
+	h.commit("sse/go.mod", root, "sse/a.go", "package a", "sse/web/go.mod", nested, "sse/web/a.ts", "1")
+	h.want("modules=[\"sse\"]\nweb=[]\nimage=false\nshell=false\nalerts=false\ntexts=false\n", "plan")
+	h.want(numbers(`["sse/v1.0.0-dev.1"]`, ""), "number", dev)
+	h.git("tag", "sse/v1.0.0-dev.1")
+	h.commit("sse/web/a.ts", "2") // no file of the module around it
+	h.want(numbers("[]", ""), "number", dev)
+
+	// An image holds it all the same.
+	h = newHistory(t)
+	h.commit("go.mod", root, "a.go", "package a", "Dockerfile", "1", "static-src/go.mod", nested, "static-src/a.ts", "1")
+	h.git("tag", "v1.0.0-dev.1")
+	h.commit("static-src/a.ts", "2")
+	h.want(numbers(`["v1.0.0-dev.2"]`, "v1.0.0-dev.2"), "number", dev)
+}
+
 func TestNumberCountsATextThatAProgramCarries(t *testing.T) {
 	h := newHistory(t)
 	h.commit("go.mod", root, "a.go", "package a\n\n//go:embed manual.md help/*.md\nvar f embed.FS\n\nvar (\n\t//go:embed all:pages\n\tp embed.FS\n)\n",
@@ -105,16 +122,16 @@ func TestNumberCountsATextThatAProgramCarries(t *testing.T) {
 func TestPlanChecksOnlyWhatAChangeTouches(t *testing.T) {
 	h := newHistory(t)
 	base := h.commit("go.mod", root, "a.go", "1", "sub/go.mod", nested, "sub/b.go", "1", "Dockerfile", "1", "run.sh", "1")
-	h.want("modules=[\".\",\"sub\"]\nimage=true\nshell=true\nalerts=false\ntexts=false\n", "plan")
+	h.want("modules=[\".\",\"sub\"]\nweb=[]\nimage=true\nshell=true\nalerts=false\ntexts=false\n", "plan")
 
 	c := h.commit("sub/b.go", "2")
-	h.want("modules=[\"sub\"]\nimage=true\nshell=false\nalerts=false\ntexts=false\n", "plan", "-base", base)
+	h.want("modules=[\"sub\"]\nweb=[]\nimage=true\nshell=false\nalerts=false\ntexts=false\n", "plan", "-base", base)
 	d := h.commit("README.md", "2")
-	h.want("modules=[\".\"]\nimage=false\nshell=false\nalerts=false\ntexts=true\n", "plan", "-base", c)
+	h.want("modules=[\".\"]\nweb=[]\nimage=false\nshell=false\nalerts=false\ntexts=true\n", "plan", "-base", c)
 	e := h.commit(".github/workflows/ci.yaml", "1")
-	h.want("modules=[\".\",\"sub\"]\nimage=true\nshell=true\nalerts=false\ntexts=true\n", "plan", "-base", d)
-	h.commit("sub/deep/go.mod", "module example.com/lib/sub/deep\n")
-	h.want("modules=[\".\",\"sub/deep\",\"sub\"]\nimage=true\nshell=false\nalerts=false\ntexts=true\n", "plan", "-base", e)
+	h.want("modules=[\".\",\"sub\"]\nweb=[]\nimage=true\nshell=true\nalerts=false\ntexts=true\n", "plan", "-base", d)
+	h.commit("sub/deep/go.mod", "module example.com/lib/sub/deep\n", "sub/deep/c.go", "1")
+	h.want("modules=[\".\",\"sub/deep\",\"sub\"]\nweb=[]\nimage=true\nshell=false\nalerts=false\ntexts=true\n", "plan", "-base", e)
 }
 
 func TestNumberGoesFromFirstTestVersionThroughStableToTheNextMain(t *testing.T) {
