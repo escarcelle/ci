@@ -60,8 +60,8 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           GITLEAKS: ${{ steps.gitleaks.outputs.bin }}
         run: |
-          "$GITLEAKS" dir . --no-banner --redact
-          [ -z "$BASE" ] || "$GITLEAKS" git . --no-banner --redact --log-opts="--diff-merges=first-parent $BASE..HEAD"
+          "$GITLEAKS" dir .
+          [ -z "$BASE" ] || "$GITLEAKS" git . --log-opts="--diff-merges=first-parent $BASE..HEAD"
 
   go:
     needs: plan

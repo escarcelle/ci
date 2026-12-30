@@ -13,8 +13,9 @@ import (
 	"time"
 )
 
-// days says what a night does beside the full check: the fuzz tests once a week and
-// the links once a month. Run 0 stands for one started by hand and does both.
+// days says what a night does beside the full check: the fuzz tests and the search for
+// passwords once a week, the links once a month. Run 0 stands for one started by hand
+// and does it all.
 func days(r *repo, repository string, run int64, out io.Writer) error {
 	week, month := true, true
 	if run != 0 {
