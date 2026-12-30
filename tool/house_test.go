@@ -86,6 +86,7 @@ func TestHouseReadsOnlyWhatARequestAdds(t *testing.T) {
 	h.git("tag", "v1.0.0")
 	long := strings.Repeat("a line\n", 20)
 	base := h.commit("docs/migrating.md", "# Moving\n## v0.1.0\n"+long, "docs/a.md", "## From v0.1.0\n"+long)
+	h.commit(`"a"	b.txt`, "1\n2\n", "docs/café.md", "# A\n")
 	h.git("mv", "docs/a.md", "docs/v2.0.0.md")
 	h.commit("docs/migrating.md", "# Moving\n## v0.1.0\n"+long+"## v0.2.0\n")
 	got, err := h.run("house", "-base", base, "o/r")

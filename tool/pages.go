@@ -92,12 +92,16 @@ func (r *repo) added(base string) (map[string]map[int]bool, error) {
 	if err != nil {
 		return nil, err
 	}
-	lines := map[string]map[int]bool{}
+	lines := map[string]map[int]bool{"": {}} // git writes a name with a quote or a tab in it otherwise, so it has none here
 	for _, f := range fresh {
 		lines[f] = map[int]bool{0: true}
 	}
 	file := ""
 	for _, l := range diff {
+		if strings.HasPrefix(l, "diff --git ") {
+			file = ""
+			continue
+		}
 		if name, ok := strings.CutPrefix(l, "+++ b/"); ok {
 			file = strings.TrimSuffix(name, "\t")
 			if lines[file] == nil {
