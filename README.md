@@ -90,7 +90,7 @@ The branch `badges` of a repository holds what its README can show with [shields
 [![Image size](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/escarcelle/<repository>/badges/size.json)](https://github.com/escarcelle/<repository>/pkgs/container/<repository>)
 ```
 
-`mutation.json` is the share of small changes to its Go code that the tests notice, from the first mutation tests on:
+`mutation.json` is the share of small changes to its Go code that the tests notice, places without a test included, from the first mutation tests on:
 
 ```markdown
 [![Mutation](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/escarcelle/<repository>/badges/mutation.json)](https://github.com/escarcelle/<repository>/issues?q=is%3Aissue+%22Changes+that+no+test+notices%22)

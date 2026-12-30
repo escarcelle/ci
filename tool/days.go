@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"hash/crc32"
 	"io"
+	"maps"
 	"os"
 	"path"
 	"regexp"
@@ -33,29 +36,100 @@ func days(r *repo, repository string, run int64, out io.Writer) error {
 			return err
 		}
 	}
-	b, err := json.Marshal(shares)
+	changed := []mutation{}
+	if month {
+		var err error
+		if changed, err = r.mutations(); err != nil {
+			return err
+		}
+	}
+	fuzz, err := json.Marshal(shares)
 	if err != nil {
 		return err
 	}
-	var tested []string
-	if month {
-		tested = r.tested()
+	mutants, err := json.Marshal(changed)
+	if err != nil {
+		return err
 	}
-	_, err = fmt.Fprintf(out, "week=%t\nfuzz=%s\nlinks=%t\nmutants=%s\n", week, b, month, list(tested))
+	_, err = fmt.Fprintf(out, "week=%t\nfuzz=%s\nlinks=%t\nmutants=%s\n", week, fuzz, month, mutants)
 	return err
 }
 
-// tested are the modules that have tests.
-func (r *repo) tested() []string {
-	var dirs []string
+// mutation is one job that changes a module, or the packages of it that it names.
+type mutation struct {
+	Dir      string `json:"dir"`
+	Packages string `json:"packages"`
+}
+
+// linesPerJob takes about three hours. 29,000 lines with 3,600 changes took one.
+const linesPerJob = 80_000
+
+// mutations names the jobs that change the modules that have tests.
+func (r *repo) mutations() ([]mutation, error) {
+	jobs := []mutation{}
 	for _, p := range r.parts {
-		if p.Code && slices.ContainsFunc(r.files, func(f string) bool {
-			return strings.HasSuffix(f, "_test.go") && !sample.MatchString(f) && r.owner(f).Dir == p.Dir
-		}) {
-			dirs = append(dirs, p.Dir)
+		packages, err := r.lines(p)
+		if err != nil {
+			return nil, err
+		}
+		for _, names := range spread(packages) {
+			jobs = append(jobs, mutation{Dir: p.Dir, Packages: names})
 		}
 	}
-	return dirs
+	return jobs, nil
+}
+
+// lines are the packages of a module with their size, or none when it has no tests.
+func (r *repo) lines(p part) (map[string]int, error) {
+	packages, tested := map[string]int{}, false
+	for _, f := range r.files {
+		if !strings.HasSuffix(f, ".go") || sample.MatchString(f) || r.owner(f).Dir != p.Dir {
+			continue
+		}
+		if strings.HasSuffix(f, "_test.go") {
+			tested = true
+			continue
+		}
+		b, err := r.read(f)
+		if err != nil {
+			return nil, err
+		}
+		packages["./"+strings.TrimPrefix(path.Dir(f)+"/", p.prefix())] += bytes.Count(b, []byte("\n"))
+	}
+	if !tested {
+		return nil, nil
+	}
+	return packages, nil
+}
+
+// spread puts the packages of a large module into several jobs, the largest first, each
+// into the job that has the least so far.
+func spread(packages map[string]int) []string {
+	sum := 0
+	for _, n := range packages {
+		sum += n
+	}
+	if sum == 0 {
+		return nil
+	}
+	if sum <= linesPerJob {
+		return []string{"./..."}
+	}
+	names := slices.SortedFunc(maps.Keys(packages), func(a, b string) int {
+		return cmp.Or(cmp.Compare(packages[b], packages[a]), cmp.Compare(a, b))
+	})
+	jobs := make([][]string, min(len(names), (sum+linesPerJob-1)/linesPerJob))
+	load := make([]int, len(jobs))
+	for _, name := range names {
+		i := slices.Index(load, slices.Min(load))
+		jobs[i] = append(jobs[i], name)
+		load[i] += packages[name]
+	}
+	out := make([]string, len(jobs))
+	for i, job := range jobs {
+		out[i] = strings.Join(job, " ")
+	}
+	return out
 }
 
 // nightBefore is when the timed run before this one began, or long ago without one.

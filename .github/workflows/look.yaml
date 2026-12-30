@@ -177,13 +177,13 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        dir: ${{ fromJSON(needs.days.outputs.mutants) }}
+        part: ${{ fromJSON(needs.days.outputs.mutants) }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     defaults:
       run:
         shell: bash
-        working-directory: ${{ matrix.dir }}
+        working-directory: ${{ matrix.part.dir }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -192,12 +192,13 @@ jobs:
         uses: $/actions/citool
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: ${{ matrix.dir }}/go.mod
+          go-version-file: ${{ matrix.part.dir }}/go.mod
           cache: false
       - name: Mutation tests (gremlins)
         env:
           CONFIGS: ${{ steps.citool.outputs.configs }}
-          DIR: ${{ matrix.dir }}
+          DIR: ${{ matrix.part.dir }}
+          PACKAGES: ${{ matrix.part.packages }}
           GOWORK: "off"
           # renovate: datasource=github-release-attachments depName=go-gremlins/gremlins
           V: v0.10.2
@@ -206,14 +207,14 @@ jobs:
           curl -fsSL "https://github.com/go-gremlins/gremlins/releases/download/${V}/gremlins_${V#v}_linux_amd64.tar.gz" -o "$RUNNER_TEMP/gremlins.tgz"
           echo "${SHA}  $RUNNER_TEMP/gremlins.tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/gremlins.tgz" -C "$RUNNER_TEMP" gremlins
-          "$RUNNER_TEMP/gremlins" unleash --config "$CONFIGS/gremlins.yaml" --output "$RUNNER_TEMP/report"
-          # Without one there was nothing to change.
-          [ ! -f "$RUNNER_TEMP/report" ] || jq -c --arg dir "$DIR" '. + {$dir}' "$RUNNER_TEMP/report" >"$RUNNER_TEMP/mutants.json"
+          read -ra packages <<<"$PACKAGES"
+          "$RUNNER_TEMP/gremlins" unleash --config "$CONFIGS/gremlins.yaml" --output "$RUNNER_TEMP/report" "${packages[@]}"
+          jq -c --arg dir "$DIR" '. + {$dir}' "$RUNNER_TEMP/report" >"$RUNNER_TEMP/mutants.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutants-${{ strategy.job-index }}
           path: ${{ runner.temp }}/mutants.json
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 90
 
   # One issue and one badge for all modules, so it wants every one of them.
@@ -221,6 +222,7 @@ jobs:
     needs: mutants
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency: score
     permissions:
       contents: write
       issues: write
