@@ -114,7 +114,6 @@ jobs:
       id-token: write
       packages: write
     outputs:
-      latest: ${{ steps.now.outputs.latest }}
       programs: ${{ steps.page.outputs.programs }}
     env:
       GH_TOKEN: ${{ github.token }}
@@ -261,16 +260,16 @@ jobs:
             files=("$RUNNER_TEMP/attestation.jsonl")
           fi
           for f in grafana-dashboard*.json alerts/promql.yaml alerts/logql.yaml docs/openapi.json; do
-            [ ! -f "$f" ] || files+=("$f")
+            [ ! -f "$f" ] || [ -L "$f" ] || files+=("$f")
           done
           # The programs know their number, so they are built only now, and nobody sees the
           # page before they are there. They belong to the root part.
-          draft=()
+          show=(--latest="$LATEST")
           if [ -f .go-programs ] && [[ $STABLE == v* ]]; then
-            draft=(--draft)
+            show=(--draft)
             echo "programs=$STABLE" >>"$GITHUB_OUTPUT"
           fi
-          gh release create "$STABLE" -R "$GITHUB_REPOSITORY" --verify-tag --title "$STABLE" --notes-file "$notes" --latest="$LATEST" "${draft[@]}" "${files[@]}"
+          gh release create "$STABLE" -R "$GITHUB_REPOSITORY" --verify-tag --title "$STABLE" --notes-file "$notes" "${show[@]}" "${files[@]}"
 
       # Nobody works on main: it is where links and saved scripts find the newest
       # stable version.
@@ -332,10 +331,13 @@ jobs:
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-          LATEST: ${{ needs.publish.outputs.latest }}
           PROOF: ${{ steps.proof.outputs.bundle-path }}
           VERSION: ${{ needs.publish.outputs.programs }}
         run: |
+          [ "$(gh release view "$VERSION" --json isDraft --jq .isDraft)" = true ] || { echo 'it is shown already'; exit 0; }
           cp "$PROOF" programs/attestation-programs.jsonl
           gh release upload "$VERSION" --clobber programs/*
-          gh release edit "$VERSION" --draft=false --latest="$LATEST"
+          # Asked now, because a newer version can have come while this one was repaired.
+          shown=$(gh release list --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName | select(test("^v[0-9]"))')
+          newest=$(printf '%s\n' "$shown" "$VERSION" | sort -V | tail -1)
+          gh release edit "$VERSION" --draft=false --latest="$([ "$newest" = "$VERSION" ] && echo true || echo false)"
