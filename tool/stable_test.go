@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // stable is the answer for a stable version.
@@ -125,7 +126,7 @@ func newShelf(t *testing.T) shelf {
 	s.git("config", "user.email", "t@example.com")
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	bin := t.TempDir()
-	stub := "#!/bin/sh\necho \"$*\" >>\"" + bin + "/calls\"\ncase $1 in\napi) echo \"${CHECKS-success}\" ;;\nattestation) exit \"${PROOF-0}\" ;;\nesac\n"
+	stub := "#!/bin/sh\necho \"$*\" >>\"" + bin + "/calls\"\ncase \"$*\" in\n*ci.yaml/runs*) echo \"${NIGHT-7 $(date -u +%FT%TZ)}\" ;;\n*runs/7/jobs*) echo \"${JOBS-success success}\" ;;\napi*) echo \"${CHECKS-success}\" ;;\nattestation*) exit \"${PROOF-0}\" ;;\nesac\n"
 	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(stub), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -193,6 +194,12 @@ func TestReleaseRefusesBeforeItMakesAnything(t *testing.T) {
 		"red checks":        func(s shelf) { s.t.Setenv("CHECKS", "failure") },
 		"no checks":         func(s shelf) { s.t.Setenv("CHECKS", "") },
 		"an unproven image": func(s shelf) { s.t.Setenv("PROOF", "1") },
+		"a bad night":       func(s shelf) { s.t.Setenv("JOBS", "success failure") },
+		"half a night":      func(s shelf) { s.t.Setenv("JOBS", "success") },
+		"no night for days": func(s shelf) {
+			s.t.Setenv("NIGHT", "7 "+time.Now().Add(-49*time.Hour).UTC().Format(time.RFC3339))
+		},
+		"no night at all": func(s shelf) { s.t.Setenv("NIGHT", "") },
 		"another repository": func(s shelf) {
 			s.git("remote", "set-url", "origin", filepath.Dir(s.origin)+"/other.git")
 			s.git("init", "-q", "--bare", filepath.Dir(s.origin)+"/other.git")

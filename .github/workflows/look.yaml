@@ -1,6 +1,7 @@
-# Once a day: does a published image have a hole that a new build closes? Then
-# that build is ordered, for the test version and for the stable one. If this or
-# the full check of the night fails, one issue says so until a night is good.
+# Once a day, for the test version and for the stable one: a new build is ordered
+# when it closes a serious hole in the published image, and every seventh day of
+# an image when a package in it has changed. If this or the full check of the night fails, one
+# issue says so until a night is good.
 name: Look for holes
 
 on:
@@ -35,37 +36,53 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - id: scan
+        uses: $/actions/scan
       - env:
+          FUNCTIONS: ${{ steps.scan.outputs.functions }}
+          TRIVY: ${{ steps.scan.outputs.trivy }}
           GH_TOKEN: ${{ github.token }}
           NAME: ${{ matrix.name }}
           IMAGE: ghcr.io/${{ github.repository }}:${{ matrix.name }}
-          # renovate: datasource=docker depName=aquasec/trivy
-          TRIVY: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
         run: |
-          export LC_ALL=C
           [ -f Dockerfile ] || exit 0
+          # shellcheck source=/dev/null
+          . "$FUNCTIONS"
           branch=$GITHUB_REF_NAME
           if [ "$NAME" = latest ]; then
-            stable=$(git tag --list 'v*' | grep -v -e -dev | sort -V | tail -1) || true
-            [ -n "$stable" ] || { echo 'no stable version yet'; exit 0; }
-            branch=release/$(cut -d. -f1,2 <<<"${stable#v}")
+            branch=$(git for-each-ref --format='%(refname:lstrip=3)' 'refs/remotes/origin/release/*' | sort -V | tail -1)
+            [ -n "$branch" ] || { echo 'no stable version yet'; exit 0; }
           fi
-          holes() {
-            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$RUNNER_TEMP/trivy:/root/.cache" "$TRIVY" image \
-              --quiet --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --format json "$1" \
-              | jq -r '[.Results[]?.Vulnerabilities[]? | "\(.VulnerabilityID) \(.PkgName)"] | unique[]'
-          }
           docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
           docker pull -q "$IMAGE"
           docker logout ghcr.io
-          holes "$IMAGE" >"$RUNNER_TEMP/now"
-          [ -s "$RUNNER_TEMP/now" ] || { echo "$IMAGE has none"; exit 0; }
-          git checkout -q "origin/$branch"
-          docker build -q --pull --no-cache -t candidate .
-          holes candidate >"$RUNNER_TEMP/then"
-          echo 'stay:'; comm -12 "$RUNNER_TEMP/now" "$RUNNER_TEMP/then"
-          echo 'go away with a new build:'; comm -23 "$RUNNER_TEMP/now" "$RUNNER_TEMP/then" | tee "$RUNNER_TEMP/gone"
-          [ ! -s "$RUNNER_TEMP/gone" ] || gh workflow run release.yaml -R "$GITHUB_REPOSITORY" --ref "$branch" -f rebuild=true
+          cd "$RUNNER_TEMP"
+          holes "$IMAGE" >holes-now
+          built=$(date -d "$(docker image inspect --format '{{.Created}}' "$IMAGE")" +%s)
+          age=$((($(date +%s) - built) / 86400))
+          echo "$IMAGE is $age days old and has $(wc -l <holes-now) serious holes that an update closes"
+          due=$((age > 0 && age % 7 == 0))
+          # Nobody watches a build that was ordered here, so the next night looks how it went.
+          failed=$(gh run list -R "$GITHUB_REPOSITORY" --workflow release.yaml --branch "$branch" --event workflow_dispatch --status completed --limit 1 \
+            --json conclusion,createdAt,url --jq ".[] | select(.conclusion != \"success\" and (.createdAt | fromdate) > $built) | .url")
+          if [ -n "$failed" ]; then
+            echo "::error::The last build that was ordered failed, so it is looked at anew: $failed"
+            trap 'exit 1' EXIT
+            due=1
+          fi
+          [ -s holes-now ] || [ "$due" = 1 ] || exit 0
+
+          git -C "$GITHUB_WORKSPACE" checkout -q "origin/$branch"
+          docker build -q --pull --no-cache -t candidate "$GITHUB_WORKSPACE"
+          holes candidate >holes-then
+          echo 'holes that stay:'; LC_ALL=C comm -12 holes-now holes-then
+          echo 'holes that go away with a new build:'; LC_ALL=C comm -23 holes-now holes-then | tee why
+          if [ "$due" = 1 ]; then
+            parts "$IMAGE" >parts-now
+            parts candidate >parts-then
+            echo 'packages that a new build changes:'; LC_ALL=C comm -3 parts-now parts-then | tee -a why
+          fi
+          [ ! -s why ] || gh workflow run release.yaml -R "$GITHUB_REPOSITORY" --ref "$branch" -f rebuild=true
 
   tell:
     needs: image

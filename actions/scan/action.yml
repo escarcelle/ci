@@ -1,0 +1,20 @@
+name: scan
+description: Names a script with functions that look into an image, and Trivy, which they use.
+outputs:
+  functions:
+    description: The script, to be read with `.`.
+    value: ${{ steps.name.outputs.functions }}
+  trivy:
+    description: The image of Trivy, which the functions want in TRIVY.
+    value: ${{ steps.name.outputs.trivy }}
+runs:
+  using: composite
+  steps:
+    - id: name
+      shell: bash
+      env:
+        # renovate: datasource=docker depName=aquasec/trivy
+        TRIVY: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+      run: |
+        echo "trivy=$TRIVY" >>"$GITHUB_OUTPUT"
+        echo "functions=$(cd "$GITHUB_ACTION_PATH/../../configs" && pwd)/scan.sh" >>"$GITHUB_OUTPUT"

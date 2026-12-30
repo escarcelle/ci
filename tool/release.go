@@ -18,6 +18,7 @@ import (
 const (
 	registry  = "ghcr.io/"
 	publisher = "escarcelle/ci/.github/workflows/publish.yaml"
+	good      = "success" // how GitHub names a job that passed
 )
 
 // release checks HEAD and then makes its stable version: the branch for the
@@ -104,6 +105,7 @@ func (r *repo) ready(t tag, p part, from, repository, commit string) error {
 		func() error { return addressed(p.Module, repository) },
 		func() error { return green(repository, commit) },
 		func() error { return proven(repository, from, commit) },
+		func() error { return scanned(repository, from) },
 	} {
 		if err := check(); err != nil {
 			return err
@@ -180,7 +182,7 @@ func green(repository, commit string) error {
 	if err != nil {
 		return err
 	}
-	if all := strings.Fields(b); len(all) == 0 || slices.ContainsFunc(all, func(c string) bool { return c != "success" }) {
+	if all := strings.Fields(b); len(all) == 0 || slices.ContainsFunc(all, func(c string) bool { return c != good }) {
 		return fmt.Errorf("the checks of %s are not green: %q", commit, all)
 	}
 	return nil
@@ -194,6 +196,35 @@ func proven(repository, version, commit string) error {
 	_, err := gh("attestation", "verify", "oci://"+registry+repository+":"+version,
 		"--repo", repository, "--signer-workflow", publisher, "--source-digest", commit)
 	return err
+}
+
+// scanned asks whether the last night of dev was good for the test image: its full
+// check, and look.yaml's search for holes, which orders a new build when that
+// closes a serious one and fails when the build ordered before had failed.
+func scanned(repository, version string) error {
+	if version == "" {
+		return nil
+	}
+	b, err := gh("api", "-X", "GET", "repos/"+repository+"/actions/workflows/ci.yaml/runs", "-f", "event=schedule", "-f", "branch=dev", "-f", "status=completed", "-f", "per_page=1", "--jq", `.workflow_runs[] | "\(.id) \(.created_at)"`)
+	if err != nil {
+		return err
+	}
+	id, at, _ := strings.Cut(strings.TrimSpace(b), " ")
+	night, err := time.Parse(time.RFC3339, at)
+	if err != nil {
+		return fmt.Errorf("no night has searched the image for holes yet: %q", b)
+	}
+	if time.Since(night) > 48*time.Hour {
+		return fmt.Errorf("the last night that searched the image for holes is that of %s", at)
+	}
+	b, err = gh("api", "repos/"+repository+"/actions/runs/"+id+"/jobs?per_page=100", "--jq", `.jobs[] | select(.name == "ci / validate" or .name == "look / image (dev)") | .conclusion`)
+	if err != nil {
+		return err
+	}
+	if all := strings.Fields(b); !slices.Equal(all, []string{good, good}) {
+		return fmt.Errorf("the last night of dev, %s, was not good: %q", at, all)
+	}
+	return nil
 }
 
 func gh(args ...string) (string, error) {
