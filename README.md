@@ -70,7 +70,7 @@ GitHub's merge queue runs the same once more on the newest state of `dev` before
 
 The branch `main` points to the newest stable version of the repository, so that links and saved scripts find it. Nobody works on it. A repository whose versions are all those of folders has no `main`.
 
-The release page of a stable version lists every Go module and Linux package whose version changed, with the old and the new one, and for an image the serious known holes of the version before that it closes, as found on amd64. It also holds the repository's dashboards, alert rules and API document, each with a `.sha256` file beside it, the programs it offers, and for an image the list of all its parts on amd64, `sbom.spdx.json`. For an image, `attestation.jsonl` is GitHub's proof where the image and these files come from.
+The release page of a stable version begins with the text of `notes.md`. It lists every Go module and Linux package whose version changed, with the old and the new one, and for an image the serious known holes of the version before that it closes, as found on amd64. The merged requests follow, without those of the kinds `chore`, `ci`, `docs`, `style` and `test`, unless a `!` marks one as a break. It also holds the repository's dashboards, alert rules and API document, each with a `.sha256` file beside it, the programs it offers, and for an image the list of all its parts on amd64, `sbom.spdx.json`. For an image, `attestation.jsonl` is GitHub's proof where the image and these files come from.
 
 ### Programs to download
 

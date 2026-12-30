@@ -330,8 +330,15 @@ jobs:
           elif [ -n "$PREVIOUS" ]; then
             echo "::warning::The parts of $PREVIOUS or $STABLE could not be read, so the release page does not list what changed in them"
           fi
-          printf '\n' >>"$notes"
-          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$STABLE" ${PREVIOUS:+-f "previous_tag_name=$PREVIOUS"} --jq .body >>"$notes"
+          # GitHub's list of the requests, without those that change nothing for who uses
+          # it. Updates of parts from outside stand above, each with both versions.
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$STABLE" ${PREVIOUS:+-f "previous_tag_name=$PREVIOUS"} --jq .body >"$RUNNER_TEMP/requests"
+          awk '
+            /^\* (chore|ci|docs|style|test)(\([^)]*\))?: / || /^\* @[^ ]*\[bot\] made / || /^$/ { next }
+            /^#/ { heading = $0; next }
+            /^\* / { if (heading) print "\n" heading "\n"; heading = ""; print; next }
+            { print "\n" $0 }
+          ' "$RUNNER_TEMP/requests" >>"$notes"
           files=()
           if [ -n "$PROOF" ]; then
             jq -c . "$PROOF" "$LISTED" >"$RUNNER_TEMP/attestation.jsonl"
