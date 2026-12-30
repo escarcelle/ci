@@ -309,7 +309,7 @@ jobs:
           path: ${{ runner.temp }}/programs
           if-no-files-found: error
           overwrite: true
-          retention-days: 7
+          retention-days: 30 # as long as a run can be started again
 
   # Runs no code of the repository, like publish.
   offer:
