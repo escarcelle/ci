@@ -204,7 +204,7 @@ jobs:
           V: v0.10.2
           SHA: b026d1e147253575f2b61c9a17f19e358dab0d74c194680c67fc6803702a5f69
         run: |
-          curl -fsSL "https://github.com/go-gremlins/gremlins/releases/download/${V}/gremlins_${V#v}_linux_amd64.tar.gz" -o "$RUNNER_TEMP/gremlins.tgz"
+          curl -fsSL --retry 7 --retry-max-time 150 --retry-all-errors "https://github.com/go-gremlins/gremlins/releases/download/${V}/gremlins_${V#v}_linux_amd64.tar.gz" -o "$RUNNER_TEMP/gremlins.tgz"
           echo "${SHA}  $RUNNER_TEMP/gremlins.tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/gremlins.tgz" -C "$RUNNER_TEMP" gremlins
           cp "$CONFIGS/gremlins.yaml" "$RUNNER_TEMP/gremlins.yaml"
