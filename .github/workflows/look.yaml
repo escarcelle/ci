@@ -227,8 +227,8 @@ jobs:
       # One issue for each fuzz test, until its input is one of the tests.
       - name: Inputs that the fuzz tests found
         run: |
-          # shellcheck disable=SC2016 # the marks are Markdown
           touch "$RUNNER_TEMP/open"
+          # shellcheck disable=SC2016 # the marks are Markdown
           gh issue list --author 'github-actions[bot]' --state open --limit 1000 --json number,title,body \
             --jq '.[] | select(.title | test("^Fuzz\\w* in .* fails$")) | "\(.number) \(.body | capture("`(?<file>[^`]*testdata/fuzz/[^`]+)`").file) \(.title)"' |
             while read -r number file title; do
@@ -239,6 +239,7 @@ jobs:
           (cd "$RUNNER_TEMP/found" && find . -type f -printf '%P\n') | while read -r file; do
             folder=$(dirname "${file%testdata/fuzz/*}.") test=$(basename "$(dirname "$file")")
             title="$test in $folder fails"
+            # shellcheck disable=SC2016
             {
               printf 'An input that the fuzzing found makes this test fail. Repair the code, and commit the input with it as `%s`. From then on every run of the tests tries it, and this issue closes by itself.\n\n~~~~\n' "$file"
               head -c 5000 "$RUNNER_TEMP/found/$file"
