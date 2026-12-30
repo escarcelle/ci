@@ -12,8 +12,45 @@ concurrency:
 jobs:
   ci:
     uses: $/.github/workflows/validate.yaml
+
+  # Until every repository has moved here, cplieger/ci and cplieger/.github go on
+  # changing. An issue lists what changed there since the issue before, one at a time.
+  changes:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: Changed in cplieger/ci and cplieger/.github
+        run: |
+          last=$(gh api "repos/$GH_REPO/issues?state=all&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq 'map(select(.title == env.TITLE)) | (map(select(.state == "open")) + .)[0] // {} | "\(.state)\n\(.body)"')
+          [ "${last%%$'\n'*}" != open ] || { echo 'the last issue is still open'; exit 0; }
+          list() { # <repository> <the commit to begin after when no issue names one>
+            local from new="$RUNNER_TEMP/new.json"
+            from=$(grep -oE "^- cplieger/$1@[0-9a-f]{40}" <<<"$last" | cut -d@ -f2) || from=$2
+            gh api --paginate "repos/cplieger/$1/compare/$from...main?per_page=100" --jq '.commits[]' >"$new"
+            jq -r --arg repo "cplieger/$1" 'select(.author.type != "Bot")
+              | "- [ ] \(.commit.message | split("\n")[0] | sub(" \\(#[0-9]+\\)$"; "")) (\($repo)@\(.sha[:10]))"' "$new" >>"$RUNNER_TEMP/changes"
+            echo "cplieger/$1@$(jq -rs --arg from "$from" '.[-1].sha // $from' "$new")" >>"$RUNNER_TEMP/up-to"
+          }
+          list ci 10f4450c9df67fa7bee64b34bacbb92c2af7019c
+          list .github 67bded241cf04d8c7230d8ab378ca25260efacd3
+          [ -s "$RUNNER_TEMP/changes" ] || { echo 'nothing changed'; exit 0; }
+          {
+            printf 'Tick a change once it is made here too, or when it does not fit here. Then close this issue.\n\n'
+            cat "$RUNNER_TEMP/changes"
+            printf '\nThe next issue begins after these commits:\n\n'
+            sed 's/^/- /' "$RUNNER_TEMP/up-to"
+          } | gh issue create --title "$TITLE" --body-file -
+
   look:
-    needs: ci
+    needs: [ci, changes]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     permissions:
       actions: write
@@ -22,4 +59,6 @@ jobs:
       packages: read
     uses: $/.github/workflows/look.yaml
     with:
-      checks: ${{ needs.ci.result }}
+      checks: >-
+        ${{ needs.changes.result == 'success' && needs.ci.result
+        || format('{0}, the list of changes elsewhere: {1}', needs.ci.result, needs.changes.result) }}

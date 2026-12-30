@@ -87,5 +87,5 @@ jobs:
           if [ "$CHECKS" = success ] && [ "$LOOK" = success ]; then
             [ -z "$open" ] || gh issue close "$open" --comment "Good again: $RUN"
           elif [ -z "$open" ]; then
-            gh issue create --title "$TITLE" --body "Since $RUN. The full check: $CHECKS, the search for holes in the images: $LOOK. This closes by itself after a good night."
+            gh issue create --title "$TITLE" --assignee cplieger --body "Since $RUN. The full check: $CHECKS, the search for holes in the images: $LOOK. This closes by itself after a good night."
           fi
