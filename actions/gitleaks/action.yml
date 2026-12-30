@@ -1,0 +1,33 @@
+name: gitleaks
+description: Fetches gitleaks. In a repository without a .gitleaks.toml it reads the shared settings.
+outputs:
+  bin:
+    description: The program. It shows no password, and fails when git did.
+    value: ${{ steps.fetch.outputs.bin }}
+runs:
+  using: composite
+  steps:
+    - id: fetch
+      shell: bash
+      env:
+        # renovate: datasource=github-release-attachments depName=gitleaks/gitleaks
+        V: v8.30.1
+        SHA: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      run: |
+        mkdir "$RUNNER_TEMP/gitleaks"
+        cd "$RUNNER_TEMP/gitleaks"
+        curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/${V}/gitleaks_${V#v}_linux_x64.tar.gz" -o tgz
+        echo "${SHA}  tgz" | sha256sum -c -
+        tar -xzf tgz gitleaks
+        cat >run <<EOF
+        #!/usr/bin/env bash
+        [ -f .gitleaks.toml ] || export GITLEAKS_CONFIG='$(cd "$GITHUB_ACTION_PATH/../../configs" && pwd)/gitleaks.toml'
+        '$PWD/gitleaks' "\$@" --no-banner --no-color --redact 2>'$PWD/said'
+        code=\$?
+        cat '$PWD/said' >&2
+        # It can end with 0 when git broke off.
+        ! grep -q ' ERR ' '$PWD/said' || exit 1
+        exit \$code
+        EOF
+        chmod +x run
+        echo "bin=$PWD/run" >>"$GITHUB_OUTPUT"
