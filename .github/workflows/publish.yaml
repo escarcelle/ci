@@ -113,6 +113,9 @@ jobs:
       contents: write
       id-token: write
       packages: write
+    outputs:
+      latest: ${{ steps.now.outputs.latest }}
+      programs: ${{ steps.page.outputs.programs }}
     env:
       GH_TOKEN: ${{ github.token }}
       IMAGE: ghcr.io/${{ github.repository }}
@@ -208,6 +211,7 @@ jobs:
           bash "$CONFIGS/badge.sh" size.json 'image size' "$size MB" blue
 
       - name: Write the release page
+        id: page
         if: steps.now.outputs.stable != ''
         env:
           STABLE: ${{ steps.now.outputs.stable }}
@@ -259,7 +263,14 @@ jobs:
           for f in grafana-dashboard*.json alerts/promql.yaml alerts/logql.yaml docs/openapi.json; do
             [ ! -f "$f" ] || files+=("$f")
           done
-          gh release create "$STABLE" -R "$GITHUB_REPOSITORY" --verify-tag --title "$STABLE" --notes-file "$notes" --latest="$LATEST" "${files[@]}"
+          # The programs know their number, so they are built only now, and nobody sees the
+          # page before they are there. They belong to the root part.
+          draft=()
+          if [ -f .go-programs ] && [[ $STABLE == v* ]]; then
+            draft=(--draft)
+            echo "programs=$STABLE" >>"$GITHUB_OUTPUT"
+          fi
+          gh release create "$STABLE" -R "$GITHUB_REPOSITORY" --verify-tag --title "$STABLE" --notes-file "$notes" --latest="$LATEST" "${draft[@]}" "${files[@]}"
 
       # Nobody works on main: it is where links and saved scripts find the newest
       # stable version.
@@ -272,3 +283,59 @@ jobs:
           else
             gh api "$refs" -f ref=refs/heads/main -f sha="$GITHUB_SHA" --jq .ref
           fi
+
+  programs:
+    needs: publish
+    if: needs.publish.outputs.programs != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: citool
+        uses: $/actions/citool
+      - env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+          GOTOOLCHAIN: auto
+          GOWORK: "off"
+          VERSION: ${{ needs.publish.outputs.programs }}
+        run: bash "$CONFIGS/programs.sh" "$VERSION" "$RUNNER_TEMP/programs"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: programs
+          path: ${{ runner.temp }}/programs
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  # Runs no code of the repository, like publish.
+  offer:
+    needs: [publish, programs]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: programs
+          path: programs
+      - name: Sign where they come from
+        id: proof
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: programs/*
+      - name: Put them on the release page and show it
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          LATEST: ${{ needs.publish.outputs.latest }}
+          PROOF: ${{ steps.proof.outputs.bundle-path }}
+          VERSION: ${{ needs.publish.outputs.programs }}
+        run: |
+          cp "$PROOF" programs/attestation-programs.jsonl
+          gh release upload "$VERSION" --clobber programs/*
+          gh release edit "$VERSION" --draft=false --latest="$LATEST"
