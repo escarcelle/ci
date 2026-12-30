@@ -141,22 +141,27 @@ func titled(text string, moving bool) []flaw {
 	for l := range strings.Lines(text) {
 		number++
 		l = strings.TrimRight(l, "\r\n")
-		if m := fence.FindStringSubmatch(l); m != nil {
-			switch {
-			case open != "":
-				if strings.HasPrefix(m[1], open) && m[2] == "" {
-					open = ""
-				}
-			case m[1][0] == '~' || !strings.Contains(m[2], "`"): // else it is code within a line
-				open = m[1]
-			}
-			continue
-		}
+		open = block(open, l)
 		if open == "" && (upgrading.MatchString(l) || moving && bare.MatchString(l)) {
 			found = append(found, flaw{number, "Name the section by what changes, not by a version"})
 		}
 	}
 	return found
+}
+
+// block is the fence of the block of code that goes on after a line, given the one before
+// it, and empty outside of one. Only a fence as long, with nothing behind it, ends a block.
+func block(open, l string) string {
+	m := fence.FindStringSubmatch(l)
+	switch {
+	case m == nil:
+		return open
+	case open == "" && (m[1][0] == '~' || !strings.Contains(m[2], "`")): // else it is code within a line
+		return m[1]
+	case open != "" && strings.HasPrefix(m[1], open) && m[2] == "":
+		return ""
+	}
+	return open
 }
 
 // unknown finds each end of a `git diff <old>..<new>` that is a version without a tag.
