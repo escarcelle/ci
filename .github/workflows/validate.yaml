@@ -148,6 +148,28 @@ jobs:
             { GOOS=$os go vet ./... && GOOS=$os GOARCH=arm64 go vet ./...; } || failed="$failed $os"
           done
           [ -z "$failed" ] || { echo "::error::These did not pass:$failed"; exit 1; }
+      # Its generators are the programs that are built with wiregen.
+      - name: Generated files are up to date (wiregen)
+        if: ${{ !cancelled() }}
+        run: |
+          before=$(git status --porcelain)
+          go list -f '{{if eq .Name "main"}}{{.ImportPath}} {{join .Deps " "}}{{end}}' ./... >"$RUNNER_TEMP/programs-deps"
+          awk '/\/wiregen(\/v[0-9]+)?( |$)/ { print $1 }' "$RUNNER_TEMP/programs-deps" | while read -r generator; do
+            echo "$generator"
+            go run "$generator"
+          done
+          [ "$(git status --porcelain)" = "$before" ] || {
+            git status --short
+            git --no-pager diff
+            echo '::error::These generated files are not what their source says. Run the generator named in the log and commit what it writes.'
+            exit 1
+          }
+      - name: What the module offers others (gorelease)
+        if: ${{ !cancelled() }}
+        env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+          GOTOOLCHAIN: auto
+        run: bash "$CONFIGS/api.sh"
       - name: Known holes (govulncheck)
         if: ${{ !cancelled() }}
         env:
