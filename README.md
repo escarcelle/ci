@@ -106,6 +106,13 @@ Start it again, its failed jobs or all of them. Whatever is still missing is don
 
 GitHub makes a new image private, and until it is public nobody outside can pull or check it. An owner of the organisation, signed in as one, opens <https://github.com/orgs/escarcelle/packages>, chooses the image, then "Package settings", and at the bottom "Change visibility". This is needed once for each image. It cannot be made private again.
 
+## What runs on some days only
+
+- Once a week the fuzz tests of each Go module run, two minutes each. An input that makes one fail becomes an issue, which closes once the input is one of the tests.
+- Once a month the links to other pages are tried. Broken ones become one issue. `configs/lychee.toml` names the addresses that only refuse machines.
+
+Each repository has days of its own, which come from its name. A night that GitHub leaves out is made up for by the next one. Start `ci.yaml` by hand on `dev` to run all of it at once.
+
 ## Check where a file comes from
 
 ```sh

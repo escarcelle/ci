@@ -228,7 +228,7 @@ func scanned(repository, version string) error {
 }
 
 func gh(args ...string) (string, error) {
-	cmd := exec.Command("gh", args...) //nolint:noctx // always gh with our arguments, and it ends by itself
+	cmd := exec.Command("gh", args...) //nolint:noctx,gosec,nolintlint // always gh with our arguments, and it ends by itself
 	b, err := cmd.Output()
 	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		return "", fmt.Errorf("gh %s: %w: %s", args[0], err, bytes.TrimSpace(exit.Stderr))

@@ -1,5 +1,6 @@
 // Command citool answers what the workflows ask about a repository: which parts
-// did a change touch (plan), and which versions does this commit bring (number).
+// did a change touch (plan), what is due tonight (days), and which versions does this
+// commit bring (number).
 // With release an agent checks a commit and makes its stable version.
 package main
 
@@ -28,12 +29,13 @@ func main() {
 
 func run(args []string, out io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: citool plan [-base commit] | number [-start X.0.0] [-rebuild] <full ref> | release -notes file <tag>")
+		return errors.New("usage: citool plan [-base commit] | days [-run id] <owner/name> | number [-start X.0.0] [-rebuild] <full ref> | release -notes file <tag>")
 	}
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	base := fs.String("base", "", "commit the change starts from; empty checks everything")
 	start := fs.String("start", "", "first number of a new main version, X.0.0, for the root part")
 	rebuild := fs.Bool("rebuild", false, "number the image although nothing changed")
+	night := fs.Int64("run", 0, "number of the timed run that asks; 0 for one started by hand")
 	notes := fs.String("notes", "", "file with the text of the release page")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
@@ -45,6 +47,8 @@ func run(args []string, out io.Writer) error {
 	switch args[0] {
 	case "plan":
 		return plan(r, *base, out)
+	case "days":
+		return days(r, fs.Arg(0), *night, out)
 	case "number":
 		v, err := number(r, fs.Arg(0), *start, *rebuild)
 		if err != nil {

@@ -1,0 +1,15 @@
+# For the monthly look at links to other pages. An address stands here only if a
+# reader can open it while a machine at GitHub is refused, with the answer it gets.
+# A link that is really gone (404) is repaired where it stands, never added here.
+
+# Addresses of a program on the reader's own machine.
+exclude_loopback = true
+
+exclude = [
+  # 403, protection against bots
+  '^https?://([^/]*\.)?openai\.com',
+  '^https://www\.npmjs\.com/package/',
+  '^https://anidb\.net/?$',
+  # 200 for a wrong badge too, so nothing can be learned here
+  '^https://img\.shields\.io/',
+]
