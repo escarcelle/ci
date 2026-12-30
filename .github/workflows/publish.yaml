@@ -242,7 +242,7 @@ jobs:
           LATEST: ${{ steps.now.outputs.latest }}
           LISTED: ${{ steps.listed.outputs.bundle-path }}
           PROOF: ${{ steps.proof.outputs.bundle-path }}
-          SCAN: ${{ steps.scan.outputs.functions }}
+          FUNCTIONS: ${{ steps.scan.outputs.functions }}
           TRIVY: ${{ steps.scan.outputs.trivy }}
           VERSION: ${{ steps.now.outputs.image }}
         run: |
@@ -257,11 +257,12 @@ jobs:
           else
             echo 'Updates of parts from outside. Nothing else changes.' >"$notes"
           fi
-          if [ -n "$PREVIOUS" ] && [ -n "$SCAN" ]; then
-            if closed=$(. "$SCAN" && closed "$IMAGE:$PREVIOUS" "$IMAGE:$STABLE"); then
+          if [ -n "$PREVIOUS" ] && [ -n "$FUNCTIONS" ]; then
+            # shellcheck source=/dev/null
+            if closed=$(. "$FUNCTIONS" && closed "$IMAGE:$PREVIOUS" "$IMAGE:$STABLE"); then
               [ -z "$closed" ] || {
                 printf '\nSerious known holes of %s that this version closes:\n\n' "$PREVIOUS"
-                awk '{ print "- [" $1 "](https://osv.dev/vulnerability/" $1 ") in `" $2 "`" }' <<<"$closed"
+                awk '$1 == id { printf ", `%s`", $2; next } { printf "%s- [%s](https://osv.dev/vulnerability/%s) in `%s`", id ? "\n" : "", $1, $1, $2; id = $1 } END { print "" }' <<<"$closed"
               } >>"$notes"
             else
               echo "::warning::$PREVIOUS or $STABLE could not be searched for known holes, so the release page does not name the ones that are closed"
