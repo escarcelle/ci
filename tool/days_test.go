@@ -45,7 +45,7 @@ func TestSpreadGivesEachPackageToOneJob(t *testing.T) {
 			t.Errorf("%d jobs change the package %q, want 1: %q", n, name, jobs)
 		}
 	}
-	if jobs := spread(map[string]int{"a/": linesPerJob, "b/": linesPerJob}); len(jobs) != 2 {
+	if jobs := spread(map[string]int{"a/": linesPerJob, "b/": linesPerJob - 1, "c/": 1}); len(jobs) != 2 {
 		t.Errorf("%d jobs for exactly two full ones: %q", len(jobs), jobs)
 	}
 	if jobs := spread(map[string]int{"": 200_000}); len(jobs) != 1 || jobs[0] != "" {
@@ -56,13 +56,13 @@ func TestSpreadGivesEachPackageToOneJob(t *testing.T) {
 func TestDueMakesUpForANightThatWasLeftOut(t *testing.T) {
 	const repository = "escarcelle/trial-app"
 	begin := time.Date(2026, 12, 1, 3, 37, 0, 0, time.UTC)
-	count := func(left map[int]bool, late time.Duration) (weeks, months int) {
+	count := func(left map[int]bool, late, uneven time.Duration) (weeks, months int) {
 		before := begin.AddDate(0, 0, -1)
 		for i := range 28 {
 			if left[i] {
 				continue
 			}
-			now := begin.AddDate(0, 0, i).Add(late)
+			now := begin.AddDate(0, 0, i).Add(late - time.Duration(i%2)*uneven)
 			week, month := due(repository, before, now)
 			if week {
 				weeks++
@@ -75,15 +75,16 @@ func TestDueMakesUpForANightThatWasLeftOut(t *testing.T) {
 		return weeks, months
 	}
 	for name, c := range map[string]struct {
-		left map[int]bool
-		late time.Duration
+		left         map[int]bool
+		late, uneven time.Duration
 	}{
 		"each night":                  {},
 		"every second night left out": {left: map[int]bool{0: true, 2: true, 4: true, 6: true, 8: true, 10: true, 12: true, 14: true, 16: true, 18: true, 20: true, 22: true, 24: true, 26: true}},
 		"after midnight":              {late: 22 * time.Hour},
+		"now earlier and now later":   {late: time.Hour, uneven: 35 * time.Minute},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if weeks, months := count(c.left, c.late); weeks != 4 || months != 1 {
+			if weeks, months := count(c.left, c.late, c.uneven); weeks != 4 || months != 1 {
 				t.Errorf("in 28 days: %d weeks and %d months, want 4 and 1", weeks, months)
 			}
 		})
