@@ -40,6 +40,7 @@ jobs:
         uses: $/actions/scan
       - env:
           FUNCTIONS: ${{ steps.scan.outputs.functions }}
+          TRIVY: ${{ steps.scan.outputs.trivy }}
           GH_TOKEN: ${{ github.token }}
           NAME: ${{ matrix.name }}
           IMAGE: ghcr.io/${{ github.repository }}:${{ matrix.name }}

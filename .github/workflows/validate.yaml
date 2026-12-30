@@ -104,11 +104,14 @@ jobs:
           GOFLAGS: ""
           GOTOOLCHAIN: auto # it may need a newer Go than the module names
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
-      - if: ${{ !cancelled() }}
+      - id: scan
+        if: ${{ !cancelled() }}
         uses: $/actions/scan
       # A repository that is under the GPL itself may use such code.
       - name: Licences that would bind this code (GPL and the like)
         if: ${{ !cancelled() }}
+        env:
+          TRIVY: ${{ steps.scan.outputs.trivy }}
         run: |
           ! grep -qE 'GNU (AFFERO )?GENERAL PUBLIC LICENSE' "$GITHUB_WORKSPACE/LICENSE" || exit 0
           docker run --rm -w /module -v "$PWD:/module:ro" -v "$(go env GOMODCACHE):/root/go/pkg/mod:ro" "$TRIVY" \
@@ -218,6 +221,7 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           FUNCTIONS: ${{ steps.scan.outputs.functions }}
+          TRIVY: ${{ steps.scan.outputs.trivy }}
         run: |
           # shellcheck source=/dev/null
           . "$FUNCTIONS"
@@ -228,6 +232,7 @@ jobs:
         continue-on-error: true
         env:
           FUNCTIONS: ${{ steps.scan.outputs.functions }}
+          TRIVY: ${{ steps.scan.outputs.trivy }}
           IMAGE: ghcr.io/${{ github.repository }}:dev
         run: |
           # shellcheck source=/dev/null
