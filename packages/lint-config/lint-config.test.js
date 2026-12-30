@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 const here = import.meta.dirname;
 const ESLINT = `import { rules } from "@escarcelle/lint-config/eslint";
@@ -86,6 +87,21 @@ test("ESLint does not go on without the rules of a ui that is not installed", (t
   assert.match(output, /Cannot find module '@escarcelle\/ui\/eslint'/);
 });
 
+test("ESLint does not go on when the installed ui brings no rules", (t) => {
+  const { output } = run(
+    t,
+    {
+      ...ui,
+      "eslint.config.js": ESLINT,
+      "node_modules/@escarcelle/ui/package.json":
+        '{"type": "module", "exports": {"./eslint": "./e.js"}}',
+      "node_modules/@escarcelle/ui/e.js": "export default { configs: {} };",
+    },
+    ["eslint", "src"],
+  );
+  assert.match(output, /TypeError: Cannot destructure/);
+});
+
 test("Prettier takes the settings and leaves Markdown alone", (t) => {
   const { output } = run(
     t,
@@ -110,21 +126,37 @@ test("Stylelint knows the variables of the package's other stylesheets", (t) => 
     },
     ["stylelint", "a.css", "-f", "unix"],
   );
-  assert.deepEqual(
-    [...output.matchAll(/\(([\w-]+)\) \[/g)].map((m) => m[1]),
-    ["no-unknown-custom-properties", "declaration-no-important"],
-    output,
-  );
+  assert.match(output, /Unknown custom property "--paper"/);
+  assert.match(output, /declaration-no-important/);
+  assert.doesNotMatch(output, /--ink/);
 });
 
 test("html-validate takes the settings", (t) => {
   const { output } = run(
     t,
     {
-      ".htmlvalidate.json": JSON.stringify({ extends: [join(here, "html-validate.js")] }),
+      ".htmlvalidate.json": JSON.stringify({
+        extends: [fileURLToPath(import.meta.resolve("@escarcelle/lint-config/html-validate"))],
+      }),
       "a.html": `<!doctype html>\n<html lang="en"><head><title>A</title></head><body><p style="color: red">x</p></body></html>\n`,
     },
     ["html-validate", "a.html"],
   );
   assert.match(output, /no-inline-style/);
+});
+
+test("the published package holds every file its exports name", () => {
+  const { stdout } = spawnSync("npm", ["pack", "--dry-run", "--json"], {
+    cwd: here,
+    encoding: "utf8",
+  });
+  const [packed] = /** @type {{ files: { path: string }[] }[]} */ (JSON.parse(stdout));
+  const { exports } = /** @type {{ exports: Record<string, string> }} */ (
+    JSON.parse(readFileSync(join(here, "package.json"), "utf8"))
+  );
+  const files = packed?.files.map((f) => `./${f.path}`);
+  assert.deepEqual(
+    Object.values(exports).filter((f) => !files?.includes(f)),
+    [],
+  );
 });

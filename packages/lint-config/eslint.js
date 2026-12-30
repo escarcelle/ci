@@ -124,12 +124,15 @@ async function design(dir) {
   const manifest = /** @type {Partial<Record<string, Record<string, string>>>} */ (
     JSON.parse(readFileSync(join(dir, "package.json"), "utf8"))
   );
-  if (!["dependencies", "devDependencies", "peerDependencies"].some((k) => manifest[k]?.[UI])) {
+  if (
+    !["dependencies", "devDependencies", "peerDependencies"].some((k) => UI in (manifest[k] ?? {}))
+  ) {
     return [];
   }
   const { default: plugin } =
     /** @type {{ default: { configs: { recommended: import("eslint").Linter.Config } } }} */ (
       await import(pathToFileURL(own.resolve(`${UI}/eslint`)).href)
     );
-  return [{ ...plugin.configs.recommended, name: "escarcelle/ui-recommended", files: ["**/*.ts"] }];
+  const { ...recommended } = plugin.configs.recommended; // fails when ui brings none
+  return [{ ...recommended, name: "escarcelle/ui-recommended", files: ["**/*.{ts,mts,cts}"] }];
 }
