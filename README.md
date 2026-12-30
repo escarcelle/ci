@@ -80,7 +80,7 @@ A file `.go-programs` in the folder at the top names them, one package on each l
 - `LICENSES.txt`: the licence texts of all that is in them.
 - `attestation-programs.jsonl`: GitHub's proof where they come from.
 
-Once a day the published images are scanned. If a new build closes a serious hole, it is made and published in the same way. Every seventh day of an image a new build is also made when a package in it has changed. When that run or the full check of the night fails, an issue in the repository says so, and closes itself after a good night.
+Once a day the published images are scanned. If a new build closes a serious hole, it is made and published in the same way. Every seventh day of an image a new build is also made when a package in it has changed. When that run, the full check of the night or the newest publication fails, an issue in the repository says so, and closes itself after a good night.
 
 ### Badges
 
