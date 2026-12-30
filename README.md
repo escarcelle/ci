@@ -28,6 +28,8 @@ A web package may say more in its `package.json`:
 
 A change in the folder around a package runs its checks as well, because tests often read what lies beside them. A package with stylesheets needs a `lint` script that runs stylelint.
 
+The settings for ESLint, Prettier, Stylelint and html-validate that packages share are a package themselves, [`@escarcelle/lint-config`](packages/lint-config/README.md).
+
 Install scripts of other packages do not run (`npm ci --ignore-scripts`).
 
 The tests of an image are one of two files, or both:
