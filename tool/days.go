@@ -84,7 +84,7 @@ func (r *repo) mutations() ([]mutation, error) {
 func (r *repo) lines(p part) (map[string]int, error) {
 	packages, tested := map[string]int{}, false
 	for _, f := range r.files {
-		if !strings.HasSuffix(f, ".go") || sample.MatchString(f) || r.owner(f).Dir != p.Dir {
+		if !strings.HasSuffix(f, ".go") || strings.Contains("/"+f, "/testdata/") || r.owner(f).Dir != p.Dir {
 			continue
 		}
 		if strings.HasSuffix(f, "_test.go") {
