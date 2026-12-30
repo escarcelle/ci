@@ -18,19 +18,32 @@ base=$(grep -v -- - <<<"$versions" | tail -1) || true
   echo "$module has no stable version to compare with"
   exit 0
 }
-IFS=. read -r major minor _ <<<"$base"
+IFS=. read -r major minor patch <<<"$base"
+next=$major.$((minor + 1)).0
+accept=api-accept.txt
+# A patch adds nothing and breaks nothing.
+if [[ ${GITHUB_BASE_REF:-${GITHUB_REF_NAME:-}} == release/* ]]; then
+  next=$major.$minor.$((patch + 1))
+  accept=/dev/null
+fi
 out=$(mktemp -d)
 # renovate: datasource=go depName=golang.org/x/exp
 V=v0.0.0-20261221221335-b60be12c2001
 code=0
-GOFLAGS='' go run "golang.org/x/exp/cmd/gorelease@$V" -base="$base" -version="$major.$((minor + 1)).0" >"$out/report" 2>&1 || code=$?
+GOFLAGS='' go run "golang.org/x/exp/cmd/gorelease@$V" -base="$base" -version="$next" >"$out/report" 2>&1 || code=$?
 cat "$out/report"
-[ "$code" != 0 ] || exit 0
+if grep -qE '^## errors in |^# diagnostics' "$out/report"; then
+  echo '::error::gorelease could not compare every package, see the report'
+  exit 1
+fi
 awk '/^# / { package = $2 } /^#/ { broken = /^## incompatible changes/; next } broken && NF { print package ": " $0 }' "$out/report" >"$out/broken"
-# Without one it is another fault, such as a package that does not build.
-if [ ! -s "$out/broken" ] || grep -qx 'Errors were found in one or more packages\.' "$out/report"; then exit "$code"; fi
+[ ! -f "$accept" ] || grep -vE '^(#|$)' "$accept" >"$out/accepted" || true
 touch "$out/accepted"
-[ ! -f api-accept.txt ] || cp api-accept.txt "$out/accepted"
+if old=$(grep -vxFf "$out/broken" "$out/accepted"); then
+  echo "::warning file=api-accept.txt::These lines name no break any more, so take them out: ${old//$'\n'/, }"
+fi
+# Without a break it is good, or another fault, such as an addition in a patch.
+[ -s "$out/broken" ] || exit "$code"
 if left=$(grep -vxFf "$out/accepted" "$out/broken"); then
   echo "::error::$module takes away or changes what others use since $base. Keep it, begin a new main version, or accept it in api-accept.txt:"
   echo "$left"
