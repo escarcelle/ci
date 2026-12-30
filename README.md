@@ -109,7 +109,7 @@ git checkout v1.2.0-dev.7
 
 ### If a run broke off
 
-Start it again, its failed jobs or all of them. Whatever is still missing is done, and a version that has an image already keeps it. A run that was started by hand with `rebuild` makes the next number instead.
+Start it again, its failed jobs or all of them. Whatever is still missing is done, and a version that has an image already keeps it. When a newer version is out by then, start only the failed jobs: all of them would do nothing for the older one. A run that was started by hand with `rebuild` makes the next number instead.
 
 ### The first image of a repository
 

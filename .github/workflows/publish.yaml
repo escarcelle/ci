@@ -6,6 +6,8 @@
 # in git and can be made only once. Everything from there on happens in one job,
 # one run at a time, and asks anew what is still to be done. So a push started a
 # second time finishes the first run, and no name goes back to an older version.
+# Programs to download come after it, because the number is part of them. Until they
+# are there the release page is a draft.
 # A rebuild started a second time makes the next number.
 name: Publish
 
@@ -265,7 +267,7 @@ jobs:
           # The programs know their number, so they are built only now, and nobody sees the
           # page before they are there. They belong to the root part.
           show=(--latest="$LATEST")
-          if [ -f .go-programs ] && [[ $STABLE == v* ]]; then
+          if [ -f .go-programs ] && [[ $STABLE != */* ]]; then
             show=(--draft)
             echo "programs=$STABLE" >>"$GITHUB_OUTPUT"
           fi
@@ -285,7 +287,8 @@ jobs:
 
   programs:
     needs: publish
-    if: needs.publish.outputs.programs != ''
+    # Without these words a job is skipped with any before it, and many versions build no image.
+    if: ${{ !cancelled() && !failure() && needs.publish.outputs.programs != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -311,8 +314,12 @@ jobs:
   # Runs no code of the repository, like publish.
   offer:
     needs: [publish, programs]
+    if: ${{ !cancelled() && !failure() && needs.programs.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: publish
+      queue: max
     permissions:
       attestations: write
       contents: write
