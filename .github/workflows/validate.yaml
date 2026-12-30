@@ -120,23 +120,28 @@ jobs:
         env:
           CONFIGS: ${{ steps.citool.outputs.configs }}
         run: |
-          built() { go list -f '{{.ImportPath}} {{.GoFiles}} {{.TestGoFiles}} {{.XTestGoFiles}}' "$@" ./...; }
+          # What go list leaves out differs where a tag matters.
+          out() { go list -f '{{.ImportPath}} {{.IgnoredGoFiles}} {{.IgnoredOtherFiles}}' "$@" ./...; }
+          lint() { "$RUNNER_TEMP/golangci-lint" run --config "$CONFIGS/golangci.yaml" "$@"; }
+          failed=
+          plain=$(out)
           own=$([ ! -f .go-test-tags ] || tr -d '[:space:]' <.go-test-tags)
           for tags in noui $own; do
-            if [ "$(built -tags "$tags")" = "$(built)" ]; then
-              [ "$tags" != noui ] || continue
-              echo "::error::The tags in .go-test-tags ($tags) change no file of this module"
-              exit 1
+            tagged=$(out -tags "$tags")
+            if [ "$tagged" = "$plain" ]; then
+              [ "$tags" = noui ] || { echo "::error::The tags in .go-test-tags ($tags) change no file of this module"; failed="$failed $tags"; }
+              continue
             fi
             echo "with $tags"
-            "$RUNNER_TEMP/golangci-lint" run --config "$CONFIGS/golangci.yaml" --build-tags "$tags"
-            go test -tags "$tags" ./...
+            lint --build-tags "$tags" || failed="$failed $tags"
+            go test -tags "$tags" ./... || failed="$failed $tags"
           done
           for os in $([ ! -f .go-os ] || tr , ' ' <.go-os); do
             echo "for $os"
-            GOOS=$os "$RUNNER_TEMP/golangci-lint" run --config "$CONFIGS/golangci.yaml"
-            GOOS=$os GOARCH=arm64 go vet ./...
+            GOOS=$os lint || failed="$failed $os"
+            GOOS=$os GOARCH=arm64 go vet ./... || failed="$failed $os"
           done
+          [ -z "$failed" ] || { echo "::error::These did not pass:$failed"; exit 1; }
       - name: Known holes (govulncheck)
         if: ${{ !cancelled() }}
         env:
