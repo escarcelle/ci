@@ -70,6 +70,13 @@ The release page of a stable version lists every Go module and Linux package who
 
 Once a day the published images are scanned. If a new build closes a serious hole, it is made and published in the same way. Every seventh day of an image a new build is also made when a package in it has changed. When that run or the full check of the night fails, an issue in the repository says so, and closes itself after a good night.
 
+## What runs on some days only
+
+- Every Wednesday the fuzz tests of each Go module run, two minutes each. An input that makes one fail becomes an issue, which closes once the input is one of the tests.
+- Once a month, on a day that comes from the name of the repository, the links to other pages are tried. Broken ones become one issue. `configs/lychee.toml` names the addresses that only refuse machines.
+
+Start `ci.yaml` by hand to run all of it at once.
+
 ### Numbers
 
 - Before the first stable version: `v1.0.0-dev.1`, `-dev.2` and so on. After the stable `v1.2.0`: `v1.3.0-dev.1` and so on.

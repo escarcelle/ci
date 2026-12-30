@@ -1,8 +1,9 @@
-# Once a day, for the test version and for the stable one: a new build is ordered
-# when it closes a serious hole in the published image, and every seventh day of
-# an image when a package in it has changed. If this or the full check of the night fails, one
-# issue says so until a night is good.
-name: Look for holes
+# What every night looks at beside the full check. For the published test and stable
+# image: a new build is ordered when it closes a serious hole, and every seventh day
+# of an image when a package in it has changed. What takes long has its own day: the
+# fuzz tests every Wednesday, the links to other pages once a month. A run that was
+# started by hand does all of it. What they find becomes an issue.
+name: Look around
 
 on:
   workflow_call:
@@ -20,6 +21,128 @@ defaults:
     shell: bash
 
 jobs:
+  days:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      fuzz: ${{ steps.fuzz.outputs.fuzz || '[]' }}
+      month: ${{ steps.today.outputs.month }}
+    steps:
+      - id: today
+        env:
+          ALL: ${{ github.event_name != 'schedule' }}
+        run: |
+          # Each repository has another day of the month, from its name.
+          day=$(($(cksum <<<"$GITHUB_REPOSITORY" | cut -d' ' -f1) % 28 + 1))
+          echo "the day of $GITHUB_REPOSITORY is the $day. of each month"
+          month=$ALL week=$ALL
+          [ "$(date -u +%-d)" != "$day" ] || month=true
+          [ "$(date -u +%u)" != 3 ] || week=true
+          printf 'month=%s\nweek=%s\n' "$month" "$week" >>"$GITHUB_OUTPUT"
+      - if: steps.today.outputs.week == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: citool
+        if: steps.today.outputs.week == 'true'
+        uses: $/actions/citool
+      - id: fuzz
+        if: steps.today.outputs.week == 'true'
+        env:
+          CITOOL: ${{ steps.citool.outputs.bin }}
+        run: '"$CITOOL" fuzz | tee -a "$GITHUB_OUTPUT"'
+
+  fuzz:
+    needs: days
+    if: needs.days.outputs.fuzz != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.days.outputs.fuzz) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.part.dir }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ${{ matrix.part.dir }}/go.mod
+          cache: false
+      - name: Two minutes for each fuzz test
+        env:
+          GOWORK: "off"
+          SHARE: ${{ matrix.part.share }}
+          OF: ${{ matrix.part.of }}
+        run: |
+          go test -list '^Fuzz' ./... >"$RUNNER_TEMP/list"
+          awk '/^Fuzz/ { test[++n] = $1 } $1 == "ok" { for (i = 1; i <= n; i++) print $2, test[i]; n = 0 }' "$RUNNER_TEMP/list" |
+            awk -v share="$SHARE" -v of="$OF" 'NR % of == share' >"$RUNNER_TEMP/tests"
+          # Go writes an input that fails into testdata/fuzz beside the test.
+          inputs() { git ls-files --others -- ':(glob)**/testdata/fuzz/*/*' ':(glob)testdata/fuzz/*/*'; }
+          failed=
+          while read -r package test; do
+            echo "::group::$test in $package"
+            before=$(inputs)
+            go test -run '^$' -fuzz "^$test\$" -fuzztime 2m "$package" || [ "$(inputs)" != "$before" ] || failed="$failed $test"
+            echo '::endgroup::'
+          done <"$RUNNER_TEMP/tests"
+          mkdir "$RUNNER_TEMP/found"
+          cd "$GITHUB_WORKSPACE"
+          inputs | xargs -r -d '\n' cp --parents -t "$RUNNER_TEMP/found"
+          find "$RUNNER_TEMP/found" -type f
+          [ -z "$failed" ] || { echo "::error::These failed without a new input:$failed"; exit 1; }
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/found
+          if-no-files-found: ignore
+
+  links:
+    needs: days
+    if: needs.days.outputs.month == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: citool
+        uses: $/actions/citool
+      # A page that asks for fewer calls (429) or has a fault of its own (5xx) is there.
+      - env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: Broken links
+          # renovate: datasource=docker depName=lycheeverse/lychee
+          LYCHEE: lycheeverse/lychee:0.25.0@sha256:8ee9f98d9812310c5b20b14b8f805df0360acce988ea3cb50fcb3a6a8505643f
+        run: |
+          mkdir "$RUNNER_TEMP/out"
+          code=0
+          docker run --rm -v "$PWD:/repo:ro" -v "$CONFIGS:/configs:ro" -v "$RUNNER_TEMP/out:/out" -w /repo "$LYCHEE" \
+            --config /configs/lychee.toml --accept '200..=299,429,500..=599' --max-retries 3 --timeout 20 --no-progress \
+            --hidden --extensions md --exclude-path node_modules --format markdown --output /out/links.md . || code=$?
+          open=$(gh issue list --author 'github-actions[bot]' --state open --limit 1000 --json number,title --jq '.[] | select(.title == env.TITLE) | .number' | head -1)
+          case $code in
+            0) [ -z "$open" ] || gh issue close "$open" --comment "Every link works: $RUN" ;;
+            2)
+              { cat "$RUNNER_TEMP/out/links.md"; printf '\nFound by %s. This closes by itself when the next look, a month later or started by hand, finds none.\n' "$RUN"; } >"$RUNNER_TEMP/body.md"
+              if [ -n "$open" ]; then gh issue edit "$open" --body-file "$RUNNER_TEMP/body.md"
+              else gh issue create --title "$TITLE" --assignee cplieger --body-file "$RUNNER_TEMP/body.md"; fi
+              ;;
+            *) exit "$code" ;;
+          esac
+
   image:
     strategy:
       fail-fast: false
@@ -85,24 +208,60 @@ jobs:
           [ ! -s why ] || gh workflow run release.yaml -R "$GITHUB_REPOSITORY" --ref "$branch" -f rebuild=true
 
   tell:
-    needs: image
+    needs: [days, fuzz, links, image]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+      - name: Did the night go well
+        env:
           CHECKS: ${{ inputs.checks }}
-          LOOK: ${{ needs.image.result }}
-          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULTS: ${{ toJSON(needs) }}
           TITLE: The nightly run fails
         run: |
-          open=$(gh issue list --author 'github-actions[bot]' --state open --limit 100 --json number,title --jq '.[] | select(.title == env.TITLE) | .number' | head -1)
-          if [ "$CHECKS" = success ] && [ "$LOOK" = success ]; then
+          open=$(gh issue list --author 'github-actions[bot]' --state open --limit 1000 --json number,title --jq '.[] | select(.title == env.TITLE) | .number' | head -1)
+          bad=$(jq -r 'to_entries | map(select(.value.result | IN("success", "skipped") | not) | "\(.key): \(.value.result)") | join(", ")' <<<"$RESULTS")
+          [ "$CHECKS" = success ] || bad="the full check: $CHECKS${bad:+, $bad}"
+          if [ -z "$bad" ]; then
             [ -z "$open" ] || gh issue close "$open" --comment "Good again: $RUN"
           elif [ -z "$open" ]; then
-            gh issue create --title "$TITLE" --assignee cplieger --body "Since $RUN. The full check: $CHECKS, the search for holes in the images: $LOOK. This closes by itself after a good night."
+            gh issue create --title "$TITLE" --assignee cplieger --body "Since $RUN: $bad. This closes by itself after a good night."
           fi
+      - if: ${{ !cancelled() }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: ${{ !cancelled() }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: fuzz-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/found
+      # One issue for each fuzz test, until its input is one of the tests.
+      - name: Inputs that the fuzz tests found
+        if: ${{ !cancelled() }}
+        run: |
+          gh issue list --author 'github-actions[bot]' --state open --limit 1000 --json number,title,body >"$RUNNER_TEMP/open.json"
+          jq -r '.[] | select(.title | test("^Fuzz\\w* in .* fails$")) | "\(.number) \(.body | capture("`(?<file>[^`]*testdata/fuzz/[^`]+)`").file)"' "$RUNNER_TEMP/open.json" |
+            while read -r number file; do
+              [ ! -e "$file" ] || gh issue close "$number" --comment 'The input is one of the tests now.'
+            done
+          mkdir -p "$RUNNER_TEMP/found"
+          (cd "$RUNNER_TEMP/found" && find . -type f -printf '%P\n') | while read -r file; do
+            folder=$(dirname "${file%testdata/fuzz/*}.") test=$(basename "$(dirname "$file")")
+            title="$test in $folder fails"
+            [ -z "$(jq -r --arg title "$title" '.[] | select(.title == $title).number' "$RUNNER_TEMP/open.json")" ] || continue
+            # shellcheck disable=SC2016 # Markdown
+            {
+              printf 'An input that the fuzzing found makes this test fail. Repair the code, and commit the input with it as `%s`. From then on every run of the tests tries it, and this issue closes by itself.\n\n~~~~\n' "$file"
+              head -c 5000 "$RUNNER_TEMP/found/$file"
+              printf '\n~~~~\n\nWith the file in place, `go test -run %s/%s` in the folder `%s` shows the failure. The file is also in %s, for 90 days.\n' "$test" "$(basename "$file")" "$folder" "$RUN"
+            } | gh issue create --title "$title" --assignee cplieger --body-file -
+          done
