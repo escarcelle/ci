@@ -44,6 +44,9 @@ jobs:
         run: |
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -ignore '"\$/' -ignore 'unexpected key "queue"'
           pipx run zizmor==1.30.0 --offline .
+      - name: Python scripts (ruff)
+        if: ${{ !cancelled() }}
+        run: pipx run ruff==0.17.8 check --target-version py315 .
       # Every commit of a request counts: what stood in one of them is out, also
       # when the next one takes it away.
       - name: Keys and passwords (gitleaks)
@@ -84,8 +87,17 @@ jobs:
         with:
           go-version-file: ${{ matrix.module }}/go.mod
           cache-dependency-path: ${{ matrix.module }}/go.sum
+      - run: go mod verify
       - run: go mod tidy -diff
       - run: go test -race ./...
+      - name: SQLite with the libc it was translated for
+        if: ${{ !cancelled() }}
+        run: |
+          go list -m -f '{{if eq .Path "modernc.org/sqlite"}}{{.GoMod}}{{end}}' all >"$RUNNER_TEMP/sqlite"
+          sqlite=$(grep . "$RUNNER_TEMP/sqlite") || exit 0
+          want=$(go mod edit -json "$sqlite" | jq -r '.Require[] | select(.Path == "modernc.org/libc").Version')
+          have=$(go list -m -f '{{.Version}}{{with .Replace}} replaced by {{.}}{{end}}' modernc.org/libc)
+          [ "$have" = "$want" ] || { echo "::error::modernc.org/sqlite needs modernc.org/libc $want and gets $have. https://pkg.go.dev/modernc.org/sqlite#hdr-Fragile_modernc_org_libc_dependency"; exit 1; }
       - name: Lint (golangci-lint)
         if: ${{ !cancelled() }}
         env:

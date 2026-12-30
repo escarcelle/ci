@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # apply.sh <repository>: brings the rules in this folder to a repository of
-# escarcelle. Needs the right to change its settings. Can be run again.
+# escarcelle, and turns on CodeQL, which GitHub offers to public ones. Needs the
+# right to change its settings. Can be run again.
 set -euo pipefail
 cd "$(dirname "$0")"
 repo="escarcelle/$1"
@@ -17,3 +18,7 @@ done
 gh api -X PATCH "repos/$repo" -F allow_auto_merge=true -F delete_branch_on_merge=true \
   -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false \
   -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY --jq '"set up \(.full_name)"'
+if [ "$(gh api "repos/$repo" --jq .visibility)" = public ]; then
+  gh api -X PATCH "repos/$repo/code-scanning/default-setup" -f state=configured -f query_suite=extended --silent
+  echo 'CodeQL is on'
+fi

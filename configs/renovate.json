@@ -18,6 +18,7 @@
   "lockFileMaintenance": { "enabled": true, "schedule": ["* 0-5 * * 1"] },
   "npmrc": "min-release-age=3\nmin-release-age-exclude[]=@escarcelle/*",
   "toolSettings": { "minimumReleaseAgeExcludeSecurityUpdates": true },
+  "ignorePaths": ["**/node_modules/**", "**/bower_components/**", "**/vendor/**", "**/examples/**", "**/__tests__/**", "**/test/**", "**/tests/**", "**/__fixtures__/**", "**/fixtures/**", "**/testdata/**"],
   "prConcurrentLimit": 0,
   "prHourlyLimit": 0,
   "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths"],
@@ -63,6 +64,11 @@
     }
   ],
   "packageRules": [
+    {
+      "description": "SQLite names the one version of modernc's libc it was translated for, and brings it along.",
+      "matchPackageNames": ["modernc.org/libc"],
+      "enabled": false
+    },
     {
       "description": "The tests of forgeapi open and close pull requests of their own there.",
       "matchRepositories": ["escarcelle/forgeapi-sandbox"],

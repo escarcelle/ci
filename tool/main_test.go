@@ -86,6 +86,22 @@ const (
 	nested = "module example.com/lib/sub\n"
 )
 
+func TestNumberCountsATextThatAProgramCarries(t *testing.T) {
+	h := newHistory(t)
+	h.commit("go.mod", root, "a.go", "package a\n\n//go:embed manual.md help/*.md\nvar f embed.FS\n\nvar (\n\t//go:embed all:pages\n\tp embed.FS\n)\n",
+		"b_test.go", "package a\n\n//go:embed notes.md\nvar g embed.FS\n",
+		"manual.md", "1", "help/a.md", "1", "pages/deep/x.md", "1", "notes.md", "1", "README.md", "1", "help/deep/y.md", "1")
+	h.git("tag", "v1.0.0-dev.1")
+	for f, want := range map[string]string{
+		"manual.md": `["v1.0.0-dev.2"]`, "help/a.md": `["v1.0.0-dev.2"]`, "pages/deep/x.md": `["v1.0.0-dev.2"]`,
+		"notes.md": "[]", "README.md": "[]", "help/deep/y.md": "[]",
+	} {
+		h.git("checkout", "-q", "v1.0.0-dev.1")
+		h.commit(f, "2")
+		h.want(numbers(want, ""), "number", dev)
+	}
+}
+
 func TestPlanChecksOnlyWhatAChangeTouches(t *testing.T) {
 	h := newHistory(t)
 	base := h.commit("go.mod", root, "a.go", "1", "sub/go.mod", nested, "sub/b.go", "1", "Dockerfile", "1", "run.sh", "1")
@@ -95,8 +111,10 @@ func TestPlanChecksOnlyWhatAChangeTouches(t *testing.T) {
 	h.want("modules=[\"sub\"]\nimage=true\nshell=false\nalerts=false\ntexts=false\n", "plan", "-base", base)
 	d := h.commit("README.md", "2")
 	h.want("modules=[\".\"]\nimage=false\nshell=false\nalerts=false\ntexts=true\n", "plan", "-base", c)
-	h.commit(".github/workflows/ci.yaml", "1")
+	e := h.commit(".github/workflows/ci.yaml", "1")
 	h.want("modules=[\".\",\"sub\"]\nimage=true\nshell=true\nalerts=false\ntexts=true\n", "plan", "-base", d)
+	h.commit("sub/deep/go.mod", "module example.com/lib/sub/deep\n")
+	h.want("modules=[\".\",\"sub/deep\",\"sub\"]\nimage=true\nshell=false\nalerts=false\ntexts=true\n", "plan", "-base", e)
 }
 
 func TestNumberGoesFromFirstTestVersionThroughStableToTheNextMain(t *testing.T) {
