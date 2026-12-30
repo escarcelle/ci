@@ -20,13 +20,13 @@ const (
 )
 
 // house names what breaks a rule that holds in every repository of ours: the form of the
-// NOTICE, the licence beside each package that is published, no page with a version for a
-// title, because such a page is about a day and not about a change, and no generated file
-// that nothing generates any more.
-func house(r *repo, repository string, out io.Writer) error {
+// NOTICE, the licence beside each package that is published, no version in the wrong place
+// of a page, and no generated file that nothing generates any more.
+func house(r *repo, repository, base string, out io.Writer) error {
 	var faults []string
 	for _, find := range []func() ([]string, error){
-		func() ([]string, error) { return r.notice(repository) }, r.copies, r.titles, r.orphans,
+		func() ([]string, error) { return r.notice(repository) }, r.copies, r.orphans,
+		func() ([]string, error) { return r.pages(base) },
 	} {
 		found, err := find()
 		if err != nil {
@@ -122,74 +122,33 @@ func (r *repo) packages() ([]string, error) {
 	return slices.Compact(dirs), nil
 }
 
-const numbered = `v?\d+\.\d+\.\d+(-[\w.-]+)?`
-
 var (
-	sample    = regexp.MustCompile(`(^|/)(testdata|fixtures|node_modules)/`)
-	page      = regexp.MustCompile(`(^|/)docs/.*\.md$`)
-	fence     = regexp.MustCompile("^ {0,3}(```|~~~)")
-	upgrading = regexp.MustCompile(`(?i)^ {0,3}#{1,6}[ \t]+(upgrading[ \t]+to|from|since)[ \t](.*[^\w.])?` + numbered + `([^\w.]|\.?$|\.[^\d])`)
-	bare      = regexp.MustCompile("^ {0,3}#{1,6}[ \t]+`?" + numbered + "`?([ \t]*(to|\\.\\.\\.?)[ \t]*`?" + numbered + "`?)?[ \t#]*$")
+	generator = regexp.MustCompile(`(?m)^(import )?\s*(\w+ )?"[\w./-]+/wiregen(/v\d+)?"`)
+	program   = regexp.MustCompile(`(?m)^package main\b`)
+	tagged    = regexp.MustCompile(`(?m)^//go:build `)
+	made      = regexp.MustCompile(`\.gen\.[^/]+$|(^|/)wiregen-manifest\.json$`)
+	served    = regexp.MustCompile(`(^|/)(static|dist)/`)
 )
 
-func (r *repo) titles() ([]string, error) {
-	var faults []string
+// orphans looks for wiregen's files in a repository with Go code, none of whose programs
+// makes them. One behind a build tag does not count, because nothing here runs it.
+func (r *repo) orphans() ([]string, error) {
+	i := slices.IndexFunc(r.files, func(f string) bool {
+		return made.MatchString(f) && !sample.MatchString(f) && !served.MatchString(f)
+	})
+	if i < 0 || !slices.ContainsFunc(r.parts, func(p part) bool { return p.Code }) {
+		return nil, nil
+	}
 	for _, f := range r.files {
-		if !page.MatchString(f) || sample.MatchString(f) {
+		if !strings.HasSuffix(f, ".go") || strings.HasSuffix(f, "_test.go") || sample.MatchString(f) {
 			continue
 		}
 		b, err := r.read(f)
-		if err != nil {
+		if err != nil || generator.Match(b) && program.Match(b) && !tagged.Match(b) {
 			return nil, err
 		}
-		for _, n := range versioned(string(b), path.Base(f) == "migrating.md") {
-			faults = append(faults, fault(fmt.Sprintf("%s,line=%d", f, n), "Name the section by what changes, not by a version"))
-		}
 	}
-	return faults, nil
-}
-
-// versioned are the numbers of the lines that title a section by a version. On the page
-// about moving to a newer one a title that is only a version counts too.
-func versioned(text string, moving bool) []int {
-	var lines []int
-	example, number := false, 0
-	for line := range strings.Lines(text) {
-		number++
-		line = strings.TrimRight(line, "\r\n")
-		if fence.MatchString(line) {
-			example = !example
-		}
-		if !example && (upgrading.MatchString(line) || moving && bare.MatchString(line)) {
-			lines = append(lines, number)
-		}
-	}
-	return lines
-}
-
-var (
-	generator = regexp.MustCompile(`/wiregen(/v\d+)? v\d`)
-	made      = regexp.MustCompile(`\.gen\.[^/]+$|(^|/)wiregen-manifest\.json$`)
-)
-
-// orphans looks for wiregen's files in a repository with Go modules, none of which uses it.
-func (r *repo) orphans() ([]string, error) {
-	modules := false
-	for _, p := range r.parts {
-		if !p.Code {
-			continue
-		}
-		b, err := r.read(path.Join(p.Dir, goMod))
-		if err != nil || generator.Match(b) {
-			return nil, err
-		}
-		modules = true
-	}
-	i := slices.IndexFunc(r.files, func(f string) bool { return made.MatchString(f) && !sample.MatchString(f) })
-	if !modules || i < 0 {
-		return nil, nil
-	}
-	return []string{fault(r.files[i], "It is a generated file, and no module here uses wiregen, so nothing keeps it up to date")}, nil
+	return []string{fault(r.files[i], "It is a generated file, and no program here is built with wiregen, so nothing keeps it up to date")}, nil
 }
 
 // read is what a file holds, nothing without one.

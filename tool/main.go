@@ -29,7 +29,7 @@ func main() {
 
 func run(args []string, out io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: citool plan [-base commit] | days [-run id] <owner/name> | house <owner/name> | number [-start X.0.0] [-rebuild] <full ref> | release -notes file <tag>")
+		return errors.New("usage: citool plan [-base commit] | days [-run id] <owner/name> | house [-base commit] <owner/name> | number [-start X.0.0] [-rebuild] <full ref> | release -notes file <tag>")
 	}
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	base := fs.String("base", "", "commit the change starts from; empty checks everything")
@@ -50,7 +50,7 @@ func run(args []string, out io.Writer) error {
 	case "days":
 		return days(r, fs.Arg(0), *night, out)
 	case "house":
-		return house(r, fs.Arg(0), out)
+		return house(r, fs.Arg(0), *base, out)
 	case "number":
 		v, err := number(r, fs.Arg(0), *start, *rebuild)
 		if err != nil {

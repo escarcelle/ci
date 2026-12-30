@@ -35,17 +35,35 @@ func TestHouseNamesEachBrokenRule(t *testing.T) {
 		},
 		"a generated file nothing makes": {files: []string{"web/types.gen.ts", "1"}, want: []string{"web/types.gen.ts"}},
 		"a generated file and its generator": {
-			files: []string{"web/types.gen.ts", "1", "gen/go.mod", "module gen\n\nrequire example.com/go/wiregen/v3 v3.0.0\n", "gen/main.go", "package main"},
+			files: []string{"web/types.gen.ts", "1", "gen/main.go", "package main\n\nimport (\n\t\"example.com/go/wiregen/v3\"\n)\n"},
+		},
+		"a generated file and another use of wiregen": {
+			files: []string{
+				"web/types.gen.ts", "1", "main.go", "package main\n\nimport \"example.com/go/wiregen/v3/apiversion\"\n",
+				"gen/main.go", "//go:build gen\n\npackage main\n\nimport \"example.com/go/wiregen/v3\"\n",
+			},
+			want: []string{"web/types.gen.ts"},
+		},
+		"a file of another tool in what is served": {files: []string{"static/buf.gen.yaml", "1"}},
+		"pages about versions that are not out": {
+			files: []string{
+				"docs/changes/v1.0.0.md", "", "docs/changes/v1.0.1-dev.1.md", "", "docs/changes/1.0.0-dev.9.md", "", "docs/plan.md", "",
+				"docs/migrating.md", "`git diff v1.0.0...v1.0.1 -- x`\n```sh\ngit diff --stat 'refs/tags/v1.0.0'..HEAD\ngit diff sub/v0.1.0..<new tag>\n```\n`git diff <old tag>..<new tag>`\n",
+				"sub/docs/v0.1.0.md", "",
+			},
+			want: []string{"docs/changes/v1.0.1-dev.1.md", "docs/migrating.md,line=1", "docs/migrating.md,line=4"},
 		},
 		"titles that name no version": {
-			files: []string{"docs/a.md", "## From 10.0.0.1 to the server\n## From the start\n```md\n## From v1.0.0\n```\nFrom v1.0.0 on\n", "README.md", "## From v1.0.0\n"},
+			files: []string{"docs/a.md", "## From 10.0.0.1 to the server\n## From the start\n````md\n```\n## From v1.0.0\n```\n## Since v1.0.0\n````\nFrom v1.0.0 on\n", "README.md", "## From v1.0.0\n"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHistory(t)
 			h.commit("go.mod", root, "a.go", "package a", "LICENSE", "L", "NOTICE", goodNotice)
+			base := h.commit("docs/migrating.md", "# Moving\n## v0.1.0\n", "docs/old.md", strings.Repeat("a line\n", 20))
+			h.git("tag", "v1.0.0")
 			h.commit(c.files...)
-			got, err := h.run("house", "o/r")
+			got, err := h.run("house", "-base", base, "o/r")
 			if (err != nil) != (len(c.want) > 0) {
 				t.Errorf("error %v, want one: %t", err, len(c.want) > 0)
 			}
@@ -58,5 +76,22 @@ func TestHouseNamesEachBrokenRule(t *testing.T) {
 				t.Errorf("got\n%s\nwant %q", got, c.want)
 			}
 		})
+	}
+}
+
+func TestHouseReadsOnlyWhatARequestAdds(t *testing.T) {
+	h := newHistory(t)
+	h.commit("go.mod", root, "a.go", "package a", "LICENSE", "L", "NOTICE", goodNotice)
+	h.git("tag", "v1.0.0")
+	long := strings.Repeat("a line\n", 20)
+	base := h.commit("docs/migrating.md", "# Moving\n## v0.1.0\n"+long, "docs/a.md", "## From v0.1.0\n"+long)
+	h.git("mv", "docs/a.md", "docs/v2.0.0.md")
+	h.commit("docs/migrating.md", "# Moving\n## v0.1.0\n"+long+"## v0.2.0\n")
+	got, err := h.run("house", "-base", base, "o/r")
+	if err == nil || strings.Count(got, "\n") != 2 || !strings.Contains(got, "docs/migrating.md,line=23::") || !strings.Contains(got, "docs/v2.0.0.md::") {
+		t.Errorf("got\n%s\n%v, want the new title and the new name alone", got, err)
+	}
+	if got, err := h.run("house", "o/r"); err != nil {
+		t.Errorf("without a base: %s, %v", got, err)
 	}
 }
