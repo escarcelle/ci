@@ -299,9 +299,9 @@ jobs:
           fi
           if [ -n "$PREVIOUS" ] && [ -n "$VERSION" ]; then
             if [ "$CLOSED_SINCE" = "$PREVIOUS" ]; then
-              closed=$(grep -xE '[A-Z]+-[A-Za-z0-9-]+ [A-Za-z0-9@._/+-]+' <<<"$CLOSED") || true
+              closed=$(grep -xE '[A-Z]+-[A-Za-z0-9-]+ [A-Za-z0-9@._:/+-]+' <<<"$CLOSED") || true
               [ -z "$closed" ] || {
-                printf '\nSerious known holes of %s that this version closes:\n\n' "$PREVIOUS"
+                printf '\nSerious known holes of %s that this version closes, as found on amd64:\n\n' "$PREVIOUS"
                 awk '$1 == id { printf ", `%s`", $2; next } { printf "%s- [%s](https://osv.dev/vulnerability/%s) in `%s`", id ? "\n" : "", $1, $1, $2; id = $1 } END { print "" }' <<<"$closed"
               } >>"$notes"
             else

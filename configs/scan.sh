@@ -23,7 +23,7 @@ holes() { # <image>
 # of a lower level or one that nobody has repaired yet.
 closed() { # <image before> <image now>
   holes "$1" >"$RUNNER_TEMP/before"
-  trivy --scanners vuln --format json "$2" \
+  trivy --skip-db-update --scanners vuln --format json "$2" \
     | jq -r '[.Results[]?.Vulnerabilities[]?.VulnerabilityID] | unique[]' >"$RUNNER_TEMP/still"
   awk 'FILENAME == ARGV[1] { still[$1]; next } !($1 in still)' "$RUNNER_TEMP/still" "$RUNNER_TEMP/before"
 }
