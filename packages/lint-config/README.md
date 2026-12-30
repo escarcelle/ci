@@ -12,7 +12,7 @@ You need Node.js 24.15 or newer.
 npm install --save-dev @escarcelle/lint-config eslint@10 prettier@3 typescript@6
 ```
 
-A package with stylesheets also needs `stylelint@18` and `stylelint-config-standard@41`, one with HTML pages `html-validate@11`. ESLint reads your types with TypeScript 6, because [typescript-eslint](https://typescript-eslint.io) cannot use version 7 yet.
+A package with stylesheets also needs `stylelint@18` and `stylelint-config-standard@41`, one with HTML pages `html-validate@11`. ESLint reads your types with TypeScript 6, because [typescript-eslint](https://typescript-eslint.io) cannot use version 7 yet. A package that compiles with version 7 installs version 6 beside it, as `typescript@npm:@typescript/typescript6@6`, which has no command `tsc`.
 
 ## ESLint
 
@@ -26,7 +26,7 @@ export default await rules(import.meta.dirname);
 
 Then `npx eslint .` checks the package.
 
-The rules use the types of your code, so each file must belong to a `tsconfig.json`. These files do not need one: tests (`*.test.ts` and `*.test.js`), files in a folder `wire`, and `*.mjs`, `*.config.ts` and `*.config.js` beside the `package.json`. For more files, turn these rules off with `untyped`:
+The rules use the types of your code, so each file must belong to a `tsconfig.json`. These files do not need one: tests (`*.test.ts` and `*.test.js`), `*.ts` in a folder `wire`, and `*.mjs`, `*.config.ts` and `*.config.js` beside the `package.json`. For more files, turn these rules off with `untyped`:
 
 ```js
 import { rules, untyped } from "@escarcelle/lint-config/eslint";
@@ -53,7 +53,7 @@ In `package.json`:
 }
 ```
 
-`referenceFiles` names the stylesheets that define your custom properties, your own and those of a package you use. A variable that none of them defines is an error. Prettier changes a Markdown file only if it begins with `<!-- @format -->` or `<!-- @prettier -->`.
+`referenceFiles` names the stylesheets that define your custom properties, your own and those of a package you use. A variable that none of them defines is an error. Prettier changes a `*.md` file only if it begins with `<!-- @format -->` or `<!-- @prettier -->`.
 
 ## html-validate
 
