@@ -55,10 +55,10 @@ func days(r *repo, repository string, run int64, out io.Writer) error {
 	return err
 }
 
-// mutation is one job that changes a module, or the packages of it that it names.
+// mutation is one job that changes a module, without the files that Without matches.
 type mutation struct {
-	Dir      string `json:"dir"`
-	Packages string `json:"packages"`
+	Dir     string `json:"dir"`
+	Without string `json:"without"`
 }
 
 // linesPerJob takes about three hours. 29,000 lines with 3,600 changes took one.
@@ -72,14 +72,15 @@ func (r *repo) mutations() ([]mutation, error) {
 		if err != nil {
 			return nil, err
 		}
-		for _, names := range spread(packages) {
-			jobs = append(jobs, mutation{Dir: p.Dir, Packages: names})
+		for _, without := range spread(packages) {
+			jobs = append(jobs, mutation{Dir: p.Dir, Without: without})
 		}
 	}
 	return jobs, nil
 }
 
-// lines are the packages of a module with their size, or none when it has no tests.
+// lines are the packages of a module, each with a slash at its end, and their size.
+// There are none when the module has no tests.
 func (r *repo) lines(p part) (map[string]int, error) {
 	packages, tested := map[string]int{}, false
 	for _, f := range r.files {
@@ -94,7 +95,7 @@ func (r *repo) lines(p part) (map[string]int, error) {
 		if err != nil {
 			return nil, err
 		}
-		packages["./"+strings.TrimPrefix(path.Dir(f)+"/", p.prefix())] += bytes.Count(b, []byte("\n"))
+		packages[strings.TrimPrefix(f[:strings.LastIndex(f, "/")+1], p.prefix())] += bytes.Count(b, []byte("\n"))
 	}
 	if !tested {
 		return nil, nil
@@ -103,7 +104,8 @@ func (r *repo) lines(p part) (map[string]int, error) {
 }
 
 // spread puts the packages of a large module into several jobs, the largest first, each
-// into the job that has the least so far.
+// into the job that has the least so far. A path stands for all that is below it in
+// gremlins, so each job is told what the others do: a pattern for their files.
 func spread(packages map[string]int) []string {
 	sum := 0
 	for _, n := range packages {
@@ -113,23 +115,29 @@ func spread(packages map[string]int) []string {
 		return nil
 	}
 	if sum <= linesPerJob {
-		return []string{"./..."}
+		return []string{""}
 	}
 	names := slices.SortedFunc(maps.Keys(packages), func(a, b string) int {
 		return cmp.Or(cmp.Compare(packages[b], packages[a]), cmp.Compare(a, b))
 	})
-	jobs := make([][]string, min(len(names), (sum+linesPerJob-1)/linesPerJob))
-	load := make([]int, len(jobs))
+	load := make([]int, min(len(names), (sum+linesPerJob-1)/linesPerJob))
+	others := make([][]string, len(load))
 	for _, name := range names {
-		i := slices.Index(load, slices.Min(load))
-		jobs[i] = append(jobs[i], name)
-		load[i] += packages[name]
+		own := slices.Index(load, slices.Min(load))
+		load[own] += packages[name]
+		for i := range others {
+			if i != own {
+				others[i] = append(others[i], regexp.QuoteMeta(name))
+			}
+		}
 	}
-	out := make([]string, len(jobs))
-	for i, job := range jobs {
-		out[i] = strings.Join(job, " ")
+	patterns := make([]string, len(load))
+	for i, names := range others {
+		if len(names) > 0 {
+			patterns[i] = "^(" + strings.Join(names, "|") + ")[^/]*$"
+		}
 	}
-	return out
+	return patterns
 }
 
 // nightBefore is when the timed run before this one began, or long ago without one.

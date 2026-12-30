@@ -9,7 +9,6 @@ found=$(mktemp -d)
 find "$1" -name '*.json' -exec cat {} + | jq -s . >"$found/all"
 jq -r --arg at "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA" '
   def code: gsub("\\s+"; " ") | sub("^ "; "") | gsub("`(?=`)"; "` ") | if length > 160 then .[:160] + " …" else . end | "`` \(.) ``";
-  # file_name begins at the packages of the job, id at the module.
   [.[] | .dir as $dir | .files[].mutations[] | {file: (if $dir == "." then "" else "\($dir)/" end + (.id | split(":")[0]))} + .] as $all
   | ($all | map(select(.status == "LIVED" or .status == "FLAKY")) | sort_by(.file, .line, .column)) as $lived
   | ($all | map(select(.status == "NOT COVERED"))) as $untested
@@ -17,7 +16,7 @@ jq -r --arg at "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA" '
   | ($all | map(select(.status == "KILLED")) | length) as $noticed
   | "One small thing at a time was changed in the program, and its tests ran each time. They noticed \($noticed) of \($noticed + ($lived + $untested | length)) changes. A mistake in one of the places below would not be noticed either.",
     ($lived | group_by(.file)[] | "\n### \(.[0].file)\n",
-      (.[] | "- [Line \(.line), column \(.column)](\($at)/\(.file)#L\(.line)C\(.column)), \(.type | ascii_downcase | gsub("_"; "-"))\(if .status == "FLAKY" then ", noticed only sometimes" else "" end)" + if .mutated then ": \(.mutated | code) in place of \(.original | code)" else "" end)),
+      (.[] | "- [Line \(.line), column \(.column)](\($at)/\(.file)#L\(.line)), \(.type | ascii_downcase | gsub("_"; "-"))\(if .status == "FLAKY" then ", noticed only sometimes" else "" end)" + if .mutated then ": \(.mutated | code) in place of \(.original | code)" else "" end)),
     if ($untested | length) > 0 then "\n### Where no test runs\n", ($untested | group_by(.file)[] | "- \(.[0].file): \(length) changes") else empty end,
     if $unknown > 0 then "\n\($unknown) more gave no answer, because the program then ran without an end or took all the memory." else empty end' "$found/all" >"$found/list"
 
@@ -31,9 +30,10 @@ if ! grep -q '^###' "$found/list"; then
   [ -z "$open" ] || gh issue close "$open" --comment "Nothing is left that the tests miss: $RUN"
 elif [ -n "$open" ]; then
   # A changed text sends no message, a comment does.
-  before=$(gh issue view "$open" --json body --jq .body | head -1)
+  places() { grep '^[#-]' | sed 's/](http[^)]*)//'; }
+  before=$(gh issue view "$open" --json body --jq .body | places) || true
   gh issue edit "$open" --body-file "$found/body"
-  [ "$before" = "$(head -1 "$found/body")" ] || gh issue comment "$open" --body "Looked again, with another result: $RUN"
+  [ "$before" = "$(places <"$found/body")" ] || gh issue comment "$open" --body "Looked again, with another result: $RUN"
 else
   gh issue create --title "$title" --assignee cplieger --body-file "$found/body"
 fi

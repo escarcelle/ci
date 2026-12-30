@@ -1,6 +1,7 @@
 package main
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -21,9 +22,31 @@ func TestDaysSpreadsALargeModuleOverSeveralMutationJobs(t *testing.T) {
 	code := func(lines int) string { return strings.Repeat("\n", lines) }
 	h.commit("go.mod", root, "a.go", code(10), "x/a.go", code(20), "x/a_test.go", "", "testdata/b.go", code(100_000),
 		"sub/go.mod", nested, "sub/a.go", code(10))
-	h.want("week=true\nfuzz=[]\nlinks=true\n"+`mutants=[{"dir":".","packages":"./..."}]`+"\n", "days", "o/r")
+	h.want("week=true\nfuzz=[]\nlinks=true\n"+`mutants=[{"dir":".","without":""}]`+"\n", "days", "o/r")
 	h.commit("sub/big/a.go", code(50_000), "sub/big/deep/a.go", code(30_000), "sub/small/a.go", code(20_000), "sub/a_test.go", "")
-	h.want("week=true\nfuzz=[]\nlinks=true\n"+`mutants=[{"dir":".","packages":"./..."},{"dir":"sub","packages":"./big/ ./"},{"dir":"sub","packages":"./big/deep/ ./small/"}]`+"\n", "days", "o/r")
+	h.want("week=true\nfuzz=[]\nlinks=true\n"+`mutants=[{"dir":".","without":""},{"dir":"sub","without":"^(big/deep/|small/)[^/]*$"},{"dir":"sub","without":"^(big/|)[^/]*$"}]`+"\n", "days", "o/r")
+}
+
+func TestSpreadGivesEachPackageToOneJob(t *testing.T) {
+	packages := map[string]int{"": 70_000, "a/": 90_000, "a/b/": 1, "a.b/": 40_000, "a/b/c/": 60_000, "d/": 20_000}
+	jobs := spread(packages)
+	if len(jobs) != 4 {
+		t.Fatalf("%d jobs, want 4: %q", len(jobs), jobs)
+	}
+	for name := range packages {
+		n := 0
+		for _, without := range jobs {
+			if !regexp.MustCompile(without).MatchString(name + "x.go") {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Errorf("%d jobs change the package %q, want 1: %q", n, name, jobs)
+		}
+	}
+	if jobs := spread(map[string]int{"": 200_000}); len(jobs) != 1 || jobs[0] != "" {
+		t.Errorf("one large package: %q, want one job that leaves nothing out", jobs)
+	}
 }
 
 func TestDueMakesUpForANightThatWasLeftOut(t *testing.T) {
