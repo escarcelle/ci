@@ -179,6 +179,9 @@ func (r *repo) since(base string) (changed []string, all bool, err error) {
 	return changed, slices.ContainsFunc(changed, func(f string) bool { return strings.HasPrefix(f, ".github/workflows/") }), err
 }
 
+// monitoring is a file with alerts, the page that lists them, or a dashboard.
+var monitoring = regexp.MustCompile(`^(alerts/|docs/monitoring\.md$|grafana-dashboard[^/]*$)`)
+
 // plan writes the parts a pull request has to check.
 func plan(r *repo, base string, out io.Writer) error {
 	changed, all, err := r.since(base)
@@ -202,7 +205,7 @@ func plan(r *repo, base string, out io.Writer) error {
 		return slices.ContainsFunc(changed, is) || all && slices.ContainsFunc(r.files, is)
 	}
 	shell := anyOf(func(f string) bool { return strings.HasSuffix(f, ".sh") })
-	alerts := anyOf(func(f string) bool { return strings.HasPrefix(f, "alerts/") })
+	alerts := anyOf(monitoring.MatchString)
 	// Any file may be the one a text links to.
 	texts := slices.ContainsFunc(r.files, func(f string) bool { return strings.HasSuffix(f, ".md") })
 	web, err := r.web(changed, all)
