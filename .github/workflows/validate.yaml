@@ -171,6 +171,11 @@ jobs:
             echo '::error::These generated files are not what their source says. Run the generator named in the log and commit what it writes.'
             exit 1
           }
+      - name: The programs a release offers for download
+        if: ${{ !cancelled() && matrix.module == '.' && hashFiles('.go-programs') != '' }}
+        env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+        run: bash "$CONFIGS/programs.sh" v0.0.0 "$RUNNER_TEMP/programs"
       - name: Known holes (govulncheck)
         if: ${{ !cancelled() }}
         env:
@@ -360,8 +365,8 @@ jobs:
         if: ${{ !cancelled() && hashFiles('tests/shell/run.sh') != '' }}
         run: bash tests/shell/run.sh
 
-  # Rules of Prometheus in alerts/promql.yaml, with tests in promql_test.yaml,
-  # and rules of Loki in alerts/logql.yaml.
+  # Rules of Prometheus in alerts/promql.yaml, with tests in promql_test.yaml, rules of
+  # Loki in alerts/logql.yaml, the page that lists them, and Grafana dashboards.
   alerts:
     needs: plan
     if: needs.plan.outputs.alerts == 'true'
@@ -371,7 +376,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - if: hashFiles('alerts/promql.yaml') != ''
+      - if: hashFiles('alerts/promql*.yaml') != ''
         env:
           # renovate: datasource=docker depName=prom/prometheus
           PROMETHEUS: prom/prometheus:v3.13.1@sha256:3c42b892cf723fa54d2f262c37a0e1f80aa8c8ddb1da7b9b0df9455a35a7f893
@@ -389,6 +394,30 @@ jobs:
           echo "$SHA  $RUNNER_TEMP/lokitool.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/lokitool.zip" -d "$RUNNER_TEMP"
           "$RUNNER_TEMP/lokitool-linux-amd64" rules lint alerts/logql.yaml
+      - name: docs/monitoring.md lists each alert
+        if: ${{ !cancelled() && hashFiles('docs/monitoring.md') != '' && hashFiles('alerts/*.yaml') != '' }}
+        run: |
+          # The first column of each table headed Alert, outside of examples.
+          awk '/^ *(```|~~~)/ { example = !example }
+            example || !/^\|/ { table = 0; next }
+            !table { table = 1; alerts = /^\| *Alert *\|/; next }
+            !alerts || /^[|: \t\r-]+$/ { next }
+            { split($0, cell, "|"); name = cell[2]; marked = 0
+              while (match(name, /`[^`]+`/)) { print substr(name, RSTART + 1, RLENGTH - 2); name = substr(name, RSTART + RLENGTH); marked = 1 }
+              gsub(/^ +| +$/, "", name); if (!marked && name != "") print name }' docs/monitoring.md | LC_ALL=C sort -u >"$RUNNER_TEMP/listed"
+          yq -N '.groups[].rules[].alert | select(. != null)' alerts/*.yaml | LC_ALL=C sort -u >"$RUNNER_TEMP/defined"
+          diff -U 0 --label 'docs/monitoring.md' "$RUNNER_TEMP/listed" --label 'alerts/' "$RUNNER_TEMP/defined" || {
+            echo '::error file=docs/monitoring.md::Its table of alerts, the one whose first column is headed Alert, and the rules in alerts/ name different ones, see the log'
+            exit 1
+          }
+      - id: dashboards
+        if: ${{ !cancelled() && hashFiles('grafana-dashboard*.json') != '' }}
+        run: echo "files=$(echo grafana-dashboard*.json)" >>"$GITHUB_OUTPUT"
+      # Its 2,400 lines move here when the personal ci ends.
+      - if: ${{ !cancelled() && steps.dashboards.outputs.files != '' }}
+        uses: cplieger/ci/actions/dashboard-check@12b8c56056f57eb80930345a053a7f52949af225 # v3.84.13
+        with:
+          path: ${{ steps.dashboards.outputs.files }}
 
   # Style, and the links inside the repository. Links to other sites may die
   # any day, so they are not looked at here.
