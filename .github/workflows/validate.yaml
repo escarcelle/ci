@@ -206,8 +206,8 @@ jobs:
           awk -v crash='fatal error: exception dispatched below goroutine stack bottom' \
             -v after='fatal error: unsafe.Slice: len out of range' '
             { sub(/\r$/, ""); last = $0 }
-            index($0, crash) { seen = 1; next }
-            /^fatal error: / && !(seen && $0 == after) { bad = 1 }
+            /^fatal error: / && !index($0, crash) && !(seen && $0 == after) { bad = 1 }
+            index($0, crash) { seen = 1 }
             /--- FAIL: |WARNING: DATA RACE|panic: / { bad = 1 }
             /^FAIL\t/ { if (seen && /^FAIL\t[^\t]+\t[0-9.]+s$/) died = 1; else bad = 1 }
             /^(ok  |\?   |FAIL)\t/ { seen = 0 }
