@@ -29,6 +29,7 @@ jobs:
       actions: read
       contents: read
     outputs:
+      week: ${{ steps.days.outputs.week }}
       fuzz: ${{ steps.days.outputs.fuzz }}
       links: ${{ steps.days.outputs.links }}
     steps:
@@ -230,7 +231,7 @@ jobs:
           touch "$RUNNER_TEMP/open"
           # shellcheck disable=SC2016 # the marks are Markdown
           gh issue list --author 'github-actions[bot]' --state open --limit 1000 --json number,title,body,comments \
-            --jq '.[] | select(.title | test("^Fuzz\\w* in .* fails$")) | "\(.number) \([.body, .comments[].body] | map(scan("`([^`]*testdata/fuzz/[^`]+)`")[0]) | unique | join(":")) \(.title)"' |
+            --jq '.[] | select(.title | test("^Fuzz\\w* in .* fails$")) | "\(.number) \([.body, .comments[].body] | map(scan("commit the input with it as `([^`]+)`")[0]) | unique | join(":")) \(.title)"' |
             while read -r number files title; do
               missing=
               IFS=: read -ra files <<<"$files"
@@ -265,11 +266,12 @@ jobs:
           gh issue list --author 'github-actions[bot]' --state open --limit 1000 --json number,title,body --jq 'map(select(.title == env.TITLE))[0] // {}' >"$RUNNER_TEMP/issue.json"
           open=$(jq -r '.number // empty' "$RUNNER_TEMP/issue.json")
           jq -r --slurpfile issue "$RUNNER_TEMP/issue.json" '
-            .days.result as $days
+            .days as $days
             | . + {"the full check": {result: env.CHECKS}, "the issues of this run": {result: env.HERE}} | to_entries[]
             | "- \(.key): " as $line
             | if .value.result == "success" then empty
-              elif .value.result != "skipped" or ($days != "success" and (.key | IN("fuzz", "links"))) then "\($line)\(.value.result) in \(env.RUN)"
+              elif .key == "fuzz" and .value.result == "skipped" and $days.outputs.week == "true" then empty # due, and no fuzz tests
+              elif .value.result != "skipped" or ($days.result != "success" and (.key | IN("fuzz", "links"))) then "\($line)\(.value.result) in \(env.RUN)"
               else $issue[0].body // "" | split("\n")[] | select(startswith($line)) end' <<<"$RESULTS" >"$RUNNER_TEMP/bad"
           if [ ! -s "$RUNNER_TEMP/bad" ]; then
             [ -z "$open" ] || gh issue close "$open" --comment "Good again: $RUN"

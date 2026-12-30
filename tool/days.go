@@ -35,7 +35,7 @@ func days(r *repo, repository string, run int64, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(out, "fuzz=%s\nlinks=%t\n", b, month)
+	_, err = fmt.Fprintf(out, "week=%t\nfuzz=%s\nlinks=%t\n", week, b, month)
 	return err
 }
 
