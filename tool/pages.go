@@ -109,20 +109,26 @@ func (r *repo) added(base string) (map[string]map[int]bool, error) {
 			}
 			continue
 		}
-		m := hunk.FindStringSubmatch(l)
-		if m == nil {
-			continue
-		}
-		first, _ := strconv.Atoi(m[1])
-		count, err := strconv.Atoi(m[2])
-		if err != nil { // it leaves out a count of one
-			count = 1
-		}
+		first, count := span(l)
 		for n := range count {
 			lines[file][first+n] = true
 		}
 	}
 	return lines, nil
+}
+
+// span is where a hunk stands in the new file: "@@ -3 +4,2 @@" begins at line 4 and has two.
+func span(l string) (first, count int) {
+	m := hunk.FindStringSubmatch(l)
+	if m == nil {
+		return 0, 0
+	}
+	first, _ = strconv.Atoi(m[1])
+	if m[2] == "" {
+		return first, 1
+	}
+	count, _ = strconv.Atoi(m[2])
+	return first, count
 }
 
 // ahead reports whether a page is named for a version above every tag of its part: the
