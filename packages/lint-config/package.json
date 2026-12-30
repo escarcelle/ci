@@ -1,0 +1,73 @@
+{
+  "name": "@escarcelle/lint-config",
+  "version": "0.0.0",
+  "description": "Settings for ESLint, Prettier, Stylelint and html-validate that the packages of escarcelle share",
+  "license": "Apache-2.0",
+  "author": "cplieger",
+  "homepage": "https://github.com/escarcelle/ci/tree/main/packages/lint-config#readme",
+  "bugs": {
+    "url": "https://github.com/escarcelle/ci/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/escarcelle/ci.git",
+    "directory": "packages/lint-config"
+  },
+  "type": "module",
+  "exports": {
+    "./eslint": "./eslint.js",
+    "./prettier": "./prettier.json",
+    "./stylelint": "./stylelint.json",
+    "./html-validate": "./html-validate.js"
+  },
+  "files": [
+    "eslint.js",
+    "prettier.json",
+    "stylelint.json",
+    "html-validate.js",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "typecheck": "tsc",
+    "lint": "eslint . && prettier --check .",
+    "test": "node --test"
+  },
+  "prettier": "@escarcelle/lint-config/prettier",
+  "dependencies": {
+    "@eslint/js": "10.0.1",
+    "typescript-eslint": "8.77.0"
+  },
+  "peerDependencies": {
+    "eslint": "^10.0.0",
+    "html-validate": "^11.0.0",
+    "prettier": "^3.5.0",
+    "stylelint": "^18.0.0",
+    "stylelint-config-standard": "^41.0.0",
+    "typescript": ">=4.8.4 <6.1.0"
+  },
+  "peerDependenciesMeta": {
+    "html-validate": {
+      "optional": true
+    },
+    "stylelint": {
+      "optional": true
+    },
+    "stylelint-config-standard": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@typescript/native": "npm:typescript@7.1.2",
+    "eslint": "10.17.0",
+    "html-validate": "11.30.0",
+    "prettier": "3.10.3",
+    "stylelint": "18.3.0",
+    "stylelint-config-standard": "41.1.0",
+    "typescript": "npm:@typescript/typescript6@6.0.2"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
