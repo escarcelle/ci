@@ -134,6 +134,19 @@ func TestPlanChecksOnlyWhatAChangeTouches(t *testing.T) {
 	h.want("modules=[\".\",\"sub/deep\",\"sub\"]\nsystems=[]\nweb=[]\nimage=true\nshell=false\nalerts=false\ntexts=true\n", "plan", "-base", e)
 }
 
+func TestPlanChecksAModuleWhoseTestsReadAnother(t *testing.T) {
+	h := newHistory(t)
+	base := h.commit("sub/go.mod", nested, "sub/b.go", "1", "gen/go.mod", "module example.com/lib/gen\n", "gen/c.go", "1", "gen/.go-test-reads", "sub\n")
+	c := h.commit("sub/b.go", "2")
+	h.want("modules=[\"gen\",\"sub\"]\nsystems=[]\nweb=[]\nimage=false\nshell=false\nalerts=false\ntexts=false\n", "plan", "-base", base)
+	h.commit("gen/c.go", "2")
+	h.want("modules=[\"gen\"]\nsystems=[]\nweb=[]\nimage=false\nshell=false\nalerts=false\ntexts=false\n", "plan", "-base", c)
+	h.commit("gen/.go-test-reads", "elsewhere\n")
+	if out, err := h.run("plan"); err == nil {
+		t.Errorf("a .go-test-reads that names no module gave %q, want an error", out)
+	}
+}
+
 func TestPlanNamesTheOtherSystemsOfAModule(t *testing.T) {
 	h := newHistory(t)
 	h.commit("go.mod", root, "a.go", "1", ".go-os", "darwin,windows\n", "sub/go.mod", nested, "sub/b.go", "1")

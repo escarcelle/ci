@@ -89,6 +89,12 @@ jobs:
         with:
           go-version-file: ${{ matrix.module }}/go.mod
           cache-dependency-path: ${{ matrix.module }}/go.sum
+      # Tests that start npm or node.
+      - if: hashFiles(format('{0}/.go-test-tags', matrix.module)) != ''
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          package-manager-cache: false
       - run: go mod verify
       - run: go mod tidy -diff
       - run: go test -race ./...
