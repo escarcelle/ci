@@ -132,10 +132,12 @@ jobs:
           IMAGE: ghcr.io/${{ github.repository }}
           NOW: ${{ needs.plan.outputs.from != '' && format(':{0}', needs.plan.outputs.from) || format('@{0}', needs.image.outputs.digest) }}
           TRIVY: ${{ steps.scan.outputs.trivy }}
+          VERSION: ${{ needs.plan.outputs.image }}
         run: |
           docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
           docker pull -q "$IMAGE:$BEFORE"
-          docker pull -q "$IMAGE$NOW"
+          # A version that has an image already keeps it, whatever was built since.
+          if docker pull -q "$IMAGE:$VERSION"; then NOW=:$VERSION; else docker pull -q "$IMAGE$NOW"; fi
           docker logout ghcr.io
           # shellcheck source=/dev/null
           . "$FUNCTIONS"
