@@ -2,8 +2,8 @@
 # image: a new build is ordered when it closes a serious hole, and every seventh day
 # of an image when a package in it has changed. What takes long has a day of its own,
 # another one in each repository: the fuzz tests and the search of all commits for
-# passwords once a week, the links to other pages once a month. A run that was started
-# by hand does all of it. What they find becomes an issue.
+# passwords once a week, the links to other pages and the mutation tests once a month.
+# A run that was started by hand does all of it. What they find becomes an issue.
 name: Look around
 
 on:
@@ -32,6 +32,7 @@ jobs:
       week: ${{ steps.days.outputs.week }}
       fuzz: ${{ steps.days.outputs.fuzz }}
       links: ${{ steps.days.outputs.links }}
+      mutants: ${{ steps.days.outputs.mutants }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -167,6 +168,79 @@ jobs:
             *) exit "$code" ;;
           esac
 
+  # Do the tests notice when the program is wrong? One small thing at a time is changed
+  # in it, and the tests that reach the place run.
+  mutants:
+    needs: days
+    if: needs.days.outputs.mutants != '[]'
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        part: ${{ fromJSON(needs.days.outputs.mutants) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.part.dir }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: citool
+        uses: $/actions/citool
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ${{ matrix.part.dir }}/go.mod
+          cache: false
+      - name: Mutation tests (gremlins)
+        env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+          DIR: ${{ matrix.part.dir }}
+          WITHOUT: ${{ matrix.part.without }}
+          GOWORK: "off"
+          # renovate: datasource=github-release-attachments depName=go-gremlins/gremlins
+          V: v0.10.2
+          SHA: b026d1e147253575f2b61c9a17f19e358dab0d74c194680c67fc6803702a5f69
+        run: |
+          curl -fsSL "https://github.com/go-gremlins/gremlins/releases/download/${V}/gremlins_${V#v}_linux_amd64.tar.gz" -o "$RUNNER_TEMP/gremlins.tgz"
+          echo "${SHA}  $RUNNER_TEMP/gremlins.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gremlins.tgz" -C "$RUNNER_TEMP" gremlins
+          cp "$CONFIGS/gremlins.yaml" "$RUNNER_TEMP/gremlins.yaml"
+          [ -z "$WITHOUT" ] || printf "    - '%s'\n" "$WITHOUT" >>"$RUNNER_TEMP/gremlins.yaml"
+          "$RUNNER_TEMP/gremlins" unleash --config "$RUNNER_TEMP/gremlins.yaml" --output "$RUNNER_TEMP/report"
+          jq -c --arg dir "$DIR" '. + {$dir}' "$RUNNER_TEMP/report" >"$RUNNER_TEMP/mutants.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutants-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/mutants.json
+          if-no-files-found: error
+          retention-days: 90
+
+  # One issue and one badge for all modules, so it wants every one of them.
+  score:
+    needs: mutants
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: score
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - id: citool
+        uses: $/actions/citool
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mutants-*
+          path: ${{ runner.temp }}/found
+      - env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash "$CONFIGS/mutants.sh" "$RUNNER_TEMP/found"
+
   image:
     strategy:
       fail-fast: false
@@ -232,7 +306,7 @@ jobs:
           [ ! -s why ] || gh workflow run release.yaml -R "$GITHUB_REPOSITORY" --ref "$branch" -f rebuild=true
 
   tell:
-    needs: [days, fuzz, history, links, image]
+    needs: [days, fuzz, history, links, mutants, score, image]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -298,7 +372,8 @@ jobs:
             | "- \(.key): " as $line
             | if .value.result == "success" then empty
               elif .key == "fuzz" and .value.result == "skipped" and $days.outputs.week == "true" then empty # due, and no fuzz tests
-              elif .value.result != "skipped" or ($days.result != "success" and (.key | IN("fuzz", "history", "links"))) then "\($line)\(.value.result) in \(env.RUN)"
+              elif .key == "mutants" and .value.result == "skipped" and $days.outputs.links == "true" then empty # due, and no Go
+              elif .value.result != "skipped" or ($days.result != "success" and (.key | IN("fuzz", "history", "links", "mutants"))) then "\($line)\(.value.result) in \(env.RUN)"
               else $issue[0].body // "" | split("\n")[] | select(startswith($line)) end' <<<"$RESULTS" >"$RUNNER_TEMP/bad"
           if [ ! -s "$RUNNER_TEMP/bad" ]; then
             [ -z "$open" ] || gh issue close "$open" --comment "Good again: $RUN"
