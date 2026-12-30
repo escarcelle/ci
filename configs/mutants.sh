@@ -7,7 +7,7 @@ set -euo pipefail
 title='Changes that no test notices'
 found=$(mktemp -d)
 find "$1" -name '*.json' -exec cat {} + | jq -s . >"$found/all"
-jq -r --arg run "$RUN" --arg at "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA" '
+jq -r --arg at "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA" '
   def code: gsub("\\s+"; " ") | sub("^ "; "") | if length > 160 then .[:160] + " …" else . end | "`` \(.) ``";
   [.[] | .dir as $dir | .files[] | (if $dir == "." then "" else "\($dir)/" end + .file_name) as $file | .mutations[] | {$file} + .] as $all
   | ($all | map(select(.status == "LIVED" or .status == "FLAKY")) | sort_by(.file, .line)) as $lived
@@ -22,8 +22,6 @@ jq -r --arg run "$RUN" --arg at "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GIT
 
 # An issue holds 65,536 characters.
 LC_ALL=C awk '(n += length + 1) > 60000 { print "\nThe list goes on, but an issue holds no more. All of it is in the reports of the run."; exit } 1' "$found/list" >"$found/body"
-# shellcheck disable=SC2016 # Markdown
-# shellcheck disable=SC2016 # Markdown
 # shellcheck disable=SC2016 # Markdown
 printf '\nFound by %s. The next look is in a month, or when somebody starts the workflow CI by hand. A change that makes no difference can stay: a comment `//nomutant:<kind>` on its line, with the reason, takes it off the list.\n' "$RUN" >>"$found/body"
 
