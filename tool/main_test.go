@@ -89,7 +89,7 @@ const (
 func TestAModuleWithoutGoIsOnlyABorder(t *testing.T) {
 	h := newHistory(t)
 	h.commit("sse/go.mod", root, "sse/a.go", "package a", "sse/web/go.mod", nested, "sse/web/a.ts", "1")
-	h.want("modules=[\"sse\"]\nweb=[]\nimage=false\nshell=false\nalerts=false\ntexts=false\n", "plan")
+	h.want("modules=[\"sse\"]\nsystems=[]\nweb=[]\nimage=false\nshell=false\nalerts=false\ntexts=false\n", "plan")
 	h.want(numbers(`["sse/v1.0.0-dev.1"]`, ""), "number", dev)
 	h.git("tag", "sse/v1.0.0-dev.1")
 	h.commit("sse/web/a.ts", "2") // no file of the module around it
@@ -122,16 +122,29 @@ func TestNumberCountsATextThatAProgramCarries(t *testing.T) {
 func TestPlanChecksOnlyWhatAChangeTouches(t *testing.T) {
 	h := newHistory(t)
 	base := h.commit("go.mod", root, "a.go", "1", "sub/go.mod", nested, "sub/b.go", "1", "Dockerfile", "1", "run.sh", "1")
-	h.want("modules=[\".\",\"sub\"]\nweb=[]\nimage=true\nshell=true\nalerts=false\ntexts=false\n", "plan")
+	h.want("modules=[\".\",\"sub\"]\nsystems=[]\nweb=[]\nimage=true\nshell=true\nalerts=false\ntexts=false\n", "plan")
 
 	c := h.commit("sub/b.go", "2")
-	h.want("modules=[\"sub\"]\nweb=[]\nimage=true\nshell=false\nalerts=false\ntexts=false\n", "plan", "-base", base)
+	h.want("modules=[\"sub\"]\nsystems=[]\nweb=[]\nimage=true\nshell=false\nalerts=false\ntexts=false\n", "plan", "-base", base)
 	d := h.commit("README.md", "2")
-	h.want("modules=[\".\"]\nweb=[]\nimage=false\nshell=false\nalerts=false\ntexts=true\n", "plan", "-base", c)
+	h.want("modules=[\".\"]\nsystems=[]\nweb=[]\nimage=false\nshell=false\nalerts=false\ntexts=true\n", "plan", "-base", c)
 	e := h.commit(".github/workflows/ci.yaml", "1")
-	h.want("modules=[\".\",\"sub\"]\nweb=[]\nimage=true\nshell=true\nalerts=false\ntexts=true\n", "plan", "-base", d)
+	h.want("modules=[\".\",\"sub\"]\nsystems=[]\nweb=[]\nimage=true\nshell=true\nalerts=false\ntexts=true\n", "plan", "-base", d)
 	h.commit("sub/deep/go.mod", "module example.com/lib/sub/deep\n", "sub/deep/c.go", "1")
-	h.want("modules=[\".\",\"sub/deep\",\"sub\"]\nweb=[]\nimage=true\nshell=false\nalerts=false\ntexts=true\n", "plan", "-base", e)
+	h.want("modules=[\".\",\"sub/deep\",\"sub\"]\nsystems=[]\nweb=[]\nimage=true\nshell=false\nalerts=false\ntexts=true\n", "plan", "-base", e)
+}
+
+func TestPlanNamesTheOtherSystemsOfAModule(t *testing.T) {
+	h := newHistory(t)
+	h.commit("go.mod", root, "a.go", "1", ".go-os", "darwin,windows\n", "sub/go.mod", nested, "sub/b.go", "1")
+	out, err := h.run("plan")
+	if want := `systems=[{"dir":".","os":"darwin"},{"dir":".","os":"windows"}]`; err != nil || !strings.Contains(out, want) {
+		t.Errorf("plan: %q, %v, want %s", out, err, want)
+	}
+	h.commit(".go-os", "linux\n")
+	if out, err := h.run("plan"); err == nil {
+		t.Errorf("a .go-os with linux gave %q, want an error", out)
+	}
 }
 
 func TestNumberGoesFromFirstTestVersionThroughStableToTheNextMain(t *testing.T) {

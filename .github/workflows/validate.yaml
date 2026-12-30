@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       modules: ${{ steps.plan.outputs.modules }}
+      systems: ${{ steps.plan.outputs.systems }}
       web: ${{ steps.plan.outputs.web }}
       image: ${{ steps.plan.outputs.image }}
       shell: ${{ steps.plan.outputs.shell }}
@@ -111,6 +112,31 @@ jobs:
           echo "${SHA}  $RUNNER_TEMP/gcl.tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/gcl.tgz" -C "$RUNNER_TEMP" --strip-components=1
           "$RUNNER_TEMP/golangci-lint" run --config "$CONFIGS/golangci.yaml"
+      # An app can be built without its page (noui). Tests under other tags run when a file
+      # .go-test-tags beside the go.mod names the tags, because such a test can need what is
+      # not here. A module for other systems names them in .go-os.
+      - name: The same in its other builds
+        if: ${{ !cancelled() }}
+        env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+        run: |
+          built() { go list -f '{{.ImportPath}} {{.GoFiles}} {{.TestGoFiles}} {{.XTestGoFiles}}' "$@" ./...; }
+          own=$([ ! -f .go-test-tags ] || tr -d '[:space:]' <.go-test-tags)
+          for tags in noui $own; do
+            if [ "$(built -tags "$tags")" = "$(built)" ]; then
+              [ "$tags" != noui ] || continue
+              echo "::error::The tags in .go-test-tags ($tags) change no file of this module"
+              exit 1
+            fi
+            echo "with $tags"
+            "$RUNNER_TEMP/golangci-lint" run --config "$CONFIGS/golangci.yaml" --build-tags "$tags"
+            go test -tags "$tags" ./...
+          done
+          for os in $([ ! -f .go-os ] || tr , ' ' <.go-os); do
+            echo "for $os"
+            GOOS=$os "$RUNNER_TEMP/golangci-lint" run --config "$CONFIGS/golangci.yaml"
+            GOOS=$os GOARCH=arm64 go vet ./...
+          done
       - name: Known holes (govulncheck)
         if: ${{ !cancelled() }}
         env:
@@ -132,6 +158,33 @@ jobs:
 
   # A web package brings its own checks: the scripts typecheck, lint and test, and
   # every typecheck:... and lint:... beside them.
+  go-elsewhere:
+    needs: plan
+    if: needs.plan.outputs.systems != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.systems) }}
+    runs-on: ${{ matrix.part.os == 'darwin' && 'macos-latest' || 'windows-latest' }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.part.dir }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ${{ matrix.part.dir }}/go.mod
+          cache-dependency-path: ${{ matrix.part.dir }}/go.sum
+      - run: |
+          go test -race ./... 2>&1 | tee "$RUNNER_TEMP/log" && exit 0
+          ! grep -q 'exception dispatched below goroutine stack bottom' "$RUNNER_TEMP/log" ||
+            echo '::error title=A fault of Go itself::Some Windows machines crash Go, https://github.com/golang/go/issues/81238. Start this job again, it gets another machine.'
+          exit 1
+
   web:
     needs: plan
     if: needs.plan.outputs.web != '[]'
@@ -348,7 +401,7 @@ jobs:
 
   # A part that plan left out is fine; anything else that did not succeed is not.
   validate:
-    needs: [plan, go, web, shell, alerts, texts, image]
+    needs: [plan, go, go-elsewhere, web, shell, alerts, texts, image]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

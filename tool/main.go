@@ -209,8 +209,41 @@ func plan(r *repo, base string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(out, "modules=%s\nweb=%s\nimage=%t\nshell=%t\nalerts=%t\ntexts=%t\n", list(modules), web, image, shell, alerts, texts)
+	systems, err := r.systems(modules)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "modules=%s\nsystems=%s\nweb=%s\nimage=%t\nshell=%t\nalerts=%t\ntexts=%t\n", list(modules), systems, web, image, shell, alerts, texts)
 	return err
+}
+
+// system is a module and a system beside Linux that it is made for.
+type system struct {
+	Dir string `json:"dir"`
+	OS  string `json:"os"`
+}
+
+// systems reads them from a file .go-os beside the go.mod, one line such as "darwin,windows".
+func (r *repo) systems(modules []string) (string, error) {
+	systems := []system{}
+	for _, dir := range modules {
+		name := path.Join(dir, ".go-os")
+		if !slices.Contains(r.files, name) {
+			continue
+		}
+		b, err := os.ReadFile(path.Join(r.dir, name))
+		if err != nil {
+			return "", err
+		}
+		for goos := range strings.SplitSeq(strings.TrimSpace(string(b)), ",") {
+			if goos != "darwin" && goos != "windows" {
+				return "", fmt.Errorf("%s names %q; it takes darwin and windows, with a comma between", name, goos)
+			}
+			systems = append(systems, system{Dir: dir, OS: goos})
+		}
+	}
+	b, err := json.Marshal(systems)
+	return string(b), err
 }
 
 // ships reports whether a change to f reaches somebody who uses the part. A text
