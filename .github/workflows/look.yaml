@@ -227,22 +227,26 @@ jobs:
       # One issue for each fuzz test, until its input is one of the tests.
       - name: Inputs that the fuzz tests found
         run: |
-          gh issue list --author 'github-actions[bot]' --state open --limit 1000 --json number,title,body >"$RUNNER_TEMP/open.json"
-          jq -r '.[] | select(.title | test("^Fuzz\\w* in .* fails$")) | "\(.number) \(.body | capture("`(?<file>[^`]*testdata/fuzz/[^`]+)`").file)"' "$RUNNER_TEMP/open.json" |
-            while read -r number file; do
-              [ ! -e "$file" ] || gh issue close "$number" --comment 'The input is one of the tests now.'
+          # shellcheck disable=SC2016 # the marks are Markdown
+          touch "$RUNNER_TEMP/open"
+          gh issue list --author 'github-actions[bot]' --state open --limit 1000 --json number,title,body \
+            --jq '.[] | select(.title | test("^Fuzz\\w* in .* fails$")) | "\(.number) \(.body | capture("`(?<file>[^`]*testdata/fuzz/[^`]+)`").file) \(.title)"' |
+            while read -r number file title; do
+              if [ -e "$file" ]; then gh issue close "$number" --comment 'The input is one of the tests now.'
+              else echo "$number $title" >>"$RUNNER_TEMP/open"; fi
             done
           mkdir -p "$RUNNER_TEMP/found"
           (cd "$RUNNER_TEMP/found" && find . -type f -printf '%P\n') | while read -r file; do
             folder=$(dirname "${file%testdata/fuzz/*}.") test=$(basename "$(dirname "$file")")
             title="$test in $folder fails"
-            [ -z "$(jq -r --arg title "$title" '.[] | select(.title == $title).number' "$RUNNER_TEMP/open.json")" ] || continue
-            # shellcheck disable=SC2016 # Markdown
             {
               printf 'An input that the fuzzing found makes this test fail. Repair the code, and commit the input with it as `%s`. From then on every run of the tests tries it, and this issue closes by itself.\n\n~~~~\n' "$file"
               head -c 5000 "$RUNNER_TEMP/found/$file"
               printf '\n~~~~\n\nWith the file in place, `go test -run %s/%s` in the folder `%s` shows the failure. The file is also in %s, for 90 days.\n' "$test" "$(basename "$file")" "$folder" "$RUN"
-            } | gh issue create --title "$title" --assignee cplieger --body-file -
+            } >"$RUNNER_TEMP/body.md"
+            number=$(awk -v title="$title" '{ n = $1; sub(/^[0-9]+ /, "") } $0 == title { print n; exit }' "$RUNNER_TEMP/open")
+            if [ -n "$number" ]; then gh issue comment "$number" --body-file "$RUNNER_TEMP/body.md"
+            else gh issue create --title "$title" --assignee cplieger --body-file "$RUNNER_TEMP/body.md"; fi
           done
       # What failed stays in the issue until it ran again and was good, also when it
       # is not due every night.

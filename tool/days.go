@@ -50,7 +50,7 @@ func nightBefore(run int64) (time.Time, error) {
 		return time.Time{}, err
 	}
 	began, err := gh("api", fmt.Sprintf("repos/{owner}/{repo}/actions/workflows/%d/runs?event=schedule&per_page=10", id),
-		"--jq", fmt.Sprintf(`[.workflow_runs[] | select(.id < %d).created_at][0] // "2000-01-01T00:00:00Z"`, run))
+		"--jq", fmt.Sprintf(`[.workflow_runs[] | select(.id < %d and .conclusion != "cancelled").created_at][0] // "2000-01-01T00:00:00Z"`, run))
 	if err != nil {
 		return time.Time{}, err
 	}

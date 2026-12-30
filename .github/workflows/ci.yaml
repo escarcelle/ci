@@ -17,7 +17,7 @@ jobs:
   # Until every repository has moved here, cplieger/ci and cplieger/.github go on
   # changing. An issue lists what changed there since the issue before, one at a time.
   changes:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.ref_name == 'dev'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -52,7 +52,7 @@ jobs:
 
   look:
     needs: [ci, changes]
-    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ !cancelled() && github.ref_name == 'dev' }}
     permissions:
       actions: write
       contents: read
