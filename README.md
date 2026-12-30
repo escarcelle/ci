@@ -53,7 +53,7 @@ GitHub's merge queue runs the same once more on the newest state of `dev` before
 
 The branch `main` points to the newest stable version of the repository, so that links and saved scripts find it. Nobody works on it. A repository whose versions are all those of folders has no `main`.
 
-The release page of a stable version also holds the repository's dashboards, alert rules and API document.
+The release page of a stable version lists every Go module and Linux package whose version changed, with the old and the new one. It also holds the repository's dashboards, alert rules and API document.
 
 Once a day the published images are scanned. If a new build closes a hole, it is made and published in the same way. When that run or the full check of the night fails, an issue in the repository says so, and closes itself after a good night.
 
