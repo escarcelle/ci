@@ -55,7 +55,7 @@ jobs:
     if: ${{ !cancelled() && github.ref_name == 'dev' }}
     permissions:
       actions: write
-      contents: read
+      contents: write
       issues: write
       packages: read
     uses: $/.github/workflows/look.yaml

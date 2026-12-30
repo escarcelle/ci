@@ -8,13 +8,14 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
 
 // days says what a night does beside the full check: the fuzz tests and the search for
-// passwords once a week, the links once a month. Run 0 stands for one started by hand
+// passwords once a week, the links and the mutation tests once a month. Run 0 stands for one started by hand
 // and does it all.
 func days(r *repo, repository string, run int64, out io.Writer) error {
 	week, month := true, true
@@ -36,8 +37,25 @@ func days(r *repo, repository string, run int64, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(out, "week=%t\nfuzz=%s\nlinks=%t\n", week, b, month)
+	var tested []string
+	if month {
+		tested = r.tested()
+	}
+	_, err = fmt.Fprintf(out, "week=%t\nfuzz=%s\nlinks=%t\nmutants=%s\n", week, b, month, list(tested))
 	return err
+}
+
+// tested are the modules that have tests.
+func (r *repo) tested() []string {
+	var dirs []string
+	for _, p := range r.parts {
+		if p.Code && slices.ContainsFunc(r.files, func(f string) bool {
+			return strings.HasSuffix(f, "_test.go") && !sample.MatchString(f) && r.owner(f).Dir == p.Dir
+		}) {
+			dirs = append(dirs, p.Dir)
+		}
+	}
+	return dirs
 }
 
 // nightBefore is when the timed run before this one began, or long ago without one.

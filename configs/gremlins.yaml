@@ -1,0 +1,18 @@
+# Which small changes the mutation tests make to a Go program, for every repository.
+# A place where a change makes no difference says so itself, with a comment
+# //nomutant:<kind>, such as //nomutant:conditionals-boundary.
+unleash:
+  schemata: true
+  # A change that is noticed only sometimes is a find too.
+  confirm-kills: 2
+  retry-timed-out: true
+  test-memory-limit: 4G
+  # What only starts a program is tried with the image, and generated code at its source.
+  exclude-files:
+    - '(^|/)main\.go$'
+    - '\.gen\.go$'
+mutants:
+  invert-bitwise:
+    enabled: true
+  invert-loopctrl:
+    enabled: true
