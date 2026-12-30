@@ -180,6 +180,7 @@ jobs:
         run: |
           jq -r '.[]' <<<"$TAGS" | while read -r tag; do
             gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" --jq .ref
+            git tag "$tag" "$GITHUB_SHA"
           done
       - name: Give the image its names
         if: steps.image.outputs.digest != ''
@@ -201,6 +202,7 @@ jobs:
           PREVIOUS: ${{ steps.now.outputs.previous }}
           LATEST: ${{ steps.now.outputs.latest }}
           PROOF: ${{ steps.proof.outputs.bundle-path }}
+          VERSION: ${{ steps.now.outputs.image }}
         run: |
           case $(gh release list -R "$GITHUB_REPOSITORY" -L 1000 --json tagName,isDraft --jq ".[] | select(.tagName == \"$STABLE\") | .isDraft") in
             false) exit 0 ;;
@@ -212,6 +214,28 @@ jobs:
             gh api "$tag" --jq .message | sed '/^-----BEGIN /,$d' >"$notes"
           else
             echo 'Updates of parts from outside. Nothing else changes.' >"$notes"
+          fi
+          # Every part from outside whose version changed: for an image from the list it
+          # carries (SBOM), for a Go module from its go.mod.
+          parts() {
+            if [ -n "$VERSION" ]; then
+              docker buildx imagetools inspect "$IMAGE:$1" --format '{{json (index .SBOM "linux/amd64").SPDX}}' \
+                | jq -r '[.packages[]? | select((.versionInfo // "UNKNOWN") != "UNKNOWN")] | group_by(.name)[] | "\(.[0].name) \(map(.versionInfo) | unique | join(","))"'
+            else
+              git show "$1:${1%v*}go.mod" \
+                | awk '$1 == "go" { print $1, $2 } $1 == "require" && $2 != "(" { print $2, $3 } $1 == ")" { block = "" } block == "require" && $2 ~ /^v/ { print $1, $2 } $2 == "(" { block = $1 }'
+            fi | LC_ALL=C sort
+          }
+          if [ -n "$PREVIOUS" ] && parts "$PREVIOUS" >"$RUNNER_TEMP/before" && [ -s "$RUNNER_TEMP/before" ] && parts "$STABLE" >"$RUNNER_TEMP/after"; then
+            LC_ALL=C join -a 1 -a 2 -e - -o 0,1.2,2.2 "$RUNNER_TEMP/before" "$RUNNER_TEMP/after" \
+              | awk '$2 != $3 { print "- `" $1 "` " ($2 == "-" ? $3 ", new" : $3 == "-" ? $2 ", gone" : $2 " to " $3) }' >"$RUNNER_TEMP/parts"
+            [ ! -s "$RUNNER_TEMP/parts" ] || {
+              printf '\n<details>\n<summary>Parts from outside that changed: %s</summary>\n\n' "$(wc -l <"$RUNNER_TEMP/parts")"
+              cat "$RUNNER_TEMP/parts"
+              printf '\n</details>\n'
+            } >>"$notes"
+          elif [ -n "$PREVIOUS" ]; then
+            echo "::warning::The parts of $PREVIOUS or $STABLE could not be read, so the release page does not list what changed in them"
           fi
           printf '\n' >>"$notes"
           gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$STABLE" ${PREVIOUS:+-f "previous_tag_name=$PREVIOUS"} --jq .body >>"$notes"
