@@ -19,6 +19,13 @@ holes() { # <image>
     | jq -r '[.Results[]?.Vulnerabilities[]? | "\(.VulnerabilityID) \(.PkgName)"] | unique[]' | LC_ALL=C sort
 }
 
+# Serious holes of the first image that the second does not have any more.
+closed() { # <image before> <image now>
+  docker pull -q "$1" >&2 && docker pull -q "$2" >&2 \
+    && holes "$1" >"$RUNNER_TEMP/holes-before" && holes "$2" >"$RUNNER_TEMP/holes-now" \
+    && LC_ALL=C comm -23 "$RUNNER_TEMP/holes-before" "$RUNNER_TEMP/holes-now"
+}
+
 # What the image is made of, without the repository's own code: "musl 1.2.6-r7".
 parts() { # <image>
   trivy --format cyclonedx "$1" \

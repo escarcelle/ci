@@ -230,6 +230,9 @@ jobs:
             alerts/logql.yaml
             docs/openapi.json
 
+      - id: scan
+        if: steps.image.outputs.digest != '' && steps.now.outputs.stable != ''
+        uses: $/actions/scan
       - name: Write the release page
         id: page
         if: steps.now.outputs.stable != ''
@@ -239,6 +242,8 @@ jobs:
           LATEST: ${{ steps.now.outputs.latest }}
           LISTED: ${{ steps.listed.outputs.bundle-path }}
           PROOF: ${{ steps.proof.outputs.bundle-path }}
+          SCAN: ${{ steps.scan.outputs.functions }}
+          TRIVY: ${{ steps.scan.outputs.trivy }}
           VERSION: ${{ steps.now.outputs.image }}
         run: |
           case $(gh release list -R "$GITHUB_REPOSITORY" -L 1000 --json tagName,isDraft --jq ".[] | select(.tagName == \"$STABLE\") | .isDraft") in
@@ -251,6 +256,16 @@ jobs:
             gh api "$tag" --jq .message | sed '/^-----BEGIN /,$d' >"$notes"
           else
             echo 'Updates of parts from outside. Nothing else changes.' >"$notes"
+          fi
+          if [ -n "$PREVIOUS" ] && [ -n "$SCAN" ]; then
+            if closed=$(. "$SCAN" && closed "$IMAGE:$PREVIOUS" "$IMAGE:$STABLE"); then
+              [ -z "$closed" ] || {
+                printf '\nSerious known holes of %s that this version closes:\n\n' "$PREVIOUS"
+                awk '{ print "- [" $1 "](https://osv.dev/vulnerability/" $1 ") in `" $2 "`" }' <<<"$closed"
+              } >>"$notes"
+            else
+              echo "::warning::$PREVIOUS or $STABLE could not be searched for known holes, so the release page does not name the ones that are closed"
+            fi
           fi
           # Every part from outside whose version changed: for an image from the list it
           # carries (SBOM), for a Go module from its go.mod.
