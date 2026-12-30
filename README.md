@@ -69,7 +69,15 @@ GitHub's merge queue runs the same once more on the newest state of `dev` before
 
 The branch `main` points to the newest stable version of the repository, so that links and saved scripts find it. Nobody works on it. A repository whose versions are all those of folders has no `main`.
 
-The release page of a stable version lists every Go module and Linux package whose version changed, with the old and the new one. It also holds the repository's dashboards, alert rules and API document.
+The release page of a stable version lists every Go module and Linux package whose version changed, with the old and the new one. It also holds the repository's dashboards, alert rules and API document, and the programs it offers.
+
+### Programs to download
+
+A file `.go-programs` in the folder at the top names them, one package on each line, such as `./cmd/grelot`. Every request builds them. A stable version `vX.Y.Z` offers each for Linux and for the systems in `.go-os`, for amd64 and arm64:
+
+- `grelot-linux-amd64`, `grelot-windows-arm64.exe` and so on, with a `.sha256` file beside each. The version stands in the variable `main.version`.
+- `LICENSES.txt`: the licence texts of all that is in them.
+- `attestation-programs.jsonl`: GitHub's proof where they come from.
 
 Once a day the published images are scanned. If a new build closes a serious hole, it is made and published in the same way. Every seventh day of an image a new build is also made when a package in it has changed. When that run or the full check of the night fails, an issue in the repository says so, and closes itself after a good night.
 
@@ -101,7 +109,7 @@ git checkout v1.2.0-dev.7
 
 ### If a run broke off
 
-Start it again, its failed jobs or all of them. Whatever is still missing is done, and a version that has an image already keeps it. A run that was started by hand with `rebuild` makes the next number instead.
+Start it again, its failed jobs or all of them. Whatever is still missing is done, and a version that has an image already keeps it. When a newer version is out by then, start only the failed jobs: all of them would do nothing for the older one. A run that was started by hand with `rebuild` makes the next number instead.
 
 ### The first image of a repository
 
@@ -119,4 +127,5 @@ Each repository has days of its own, which come from its name. A night that GitH
 
 ```sh
 gh attestation verify oci://ghcr.io/escarcelle/<repository>:v1.2.0 --repo escarcelle/<repository> --signer-workflow escarcelle/ci/.github/workflows/publish.yaml
+gh attestation verify <program> --repo escarcelle/<repository> --signer-workflow escarcelle/ci/.github/workflows/publish.yaml
 ```

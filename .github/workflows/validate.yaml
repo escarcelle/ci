@@ -148,6 +148,11 @@ jobs:
             { GOOS=$os go vet ./... && GOOS=$os GOARCH=arm64 go vet ./...; } || failed="$failed $os"
           done
           [ -z "$failed" ] || { echo "::error::These did not pass:$failed"; exit 1; }
+      - name: The programs a release offers for download
+        if: ${{ !cancelled() && matrix.module == '.' && hashFiles('.go-programs') != '' }}
+        env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+        run: bash "$CONFIGS/programs.sh" v0.0.0 "$RUNNER_TEMP/programs"
       - name: Known holes (govulncheck)
         if: ${{ !cancelled() }}
         env:
