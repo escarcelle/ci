@@ -72,10 +72,10 @@ Once a day the published images are scanned. If a new build closes a serious hol
 
 ## What runs on some days only
 
-- Every Wednesday the fuzz tests of each Go module run, two minutes each. An input that makes one fail becomes an issue, which closes once the input is one of the tests.
-- Once a month, on a day that comes from the name of the repository, the links to other pages are tried. Broken ones become one issue. `configs/lychee.toml` names the addresses that only refuse machines.
+- Once a week the fuzz tests of each Go module run, two minutes each. An input that makes one fail becomes an issue, which closes once the input is one of the tests.
+- Once a month the links to other pages are tried. Broken ones become one issue. `configs/lychee.toml` names the addresses that only refuse machines.
 
-Start `ci.yaml` by hand to run all of it at once.
+Each repository has days of its own, which come from its name. A night that GitHub leaves out is made up for by the next one. Start `ci.yaml` by hand to run all of it at once.
 
 ### Numbers
 
