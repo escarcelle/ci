@@ -261,6 +261,11 @@ jobs:
             cp "$PROOF" "$RUNNER_TEMP/attestation.jsonl"
             files=("$RUNNER_TEMP/attestation.jsonl")
           fi
+          if [ -n "$VERSION" ]; then
+            docker buildx imagetools inspect "$IMAGE:$STABLE" --format '{{json (index .SBOM "linux/amd64").SPDX}}' >"$RUNNER_TEMP/sbom.spdx.json"
+            jq -e '.packages | length > 0' "$RUNNER_TEMP/sbom.spdx.json"
+            files+=("$RUNNER_TEMP/sbom.spdx.json")
+          fi
           for f in grafana-dashboard*.json alerts/promql.yaml alerts/logql.yaml docs/openapi.json; do
             [ ! -f "$f" ] || [ -L "$f" ] || files+=("$f")
           done
