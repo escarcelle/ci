@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       modules: ${{ steps.plan.outputs.modules }}
+      systems: ${{ steps.plan.outputs.systems }}
       web: ${{ steps.plan.outputs.web }}
       image: ${{ steps.plan.outputs.image }}
       shell: ${{ steps.plan.outputs.shell }}
@@ -88,9 +89,18 @@ jobs:
         with:
           go-version-file: ${{ matrix.module }}/go.mod
           cache-dependency-path: ${{ matrix.module }}/go.sum
+      # Tests that start npm or node.
+      - if: hashFiles(format('{0}/.go-test-tags', matrix.module)) != ''
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          package-manager-cache: false
       - run: go mod verify
       - run: go mod tidy -diff
-      - run: go test -race ./...
+      - run: go test -race -count=1 ./...
+      - name: go vet, for both kinds of machine
+        if: ${{ !cancelled() }}
+        run: go vet ./... && GOARCH=arm64 go vet ./...
       - name: SQLite with the libc it was translated for
         if: ${{ !cancelled() }}
         run: |
@@ -111,6 +121,37 @@ jobs:
           echo "${SHA}  $RUNNER_TEMP/gcl.tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/gcl.tgz" -C "$RUNNER_TEMP" --strip-components=1
           "$RUNNER_TEMP/golangci-lint" run --config "$CONFIGS/golangci.yaml"
+      # An app can be built without its page (noui). Tests under other tags run when a file
+      # .go-test-tags beside the go.mod names the tags, because such a test can need what is
+      # not here. A module for other systems names them in .go-os.
+      - name: The same in its other builds
+        if: ${{ !cancelled() }}
+        env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+        run: |
+          # What go list leaves out differs where a tag matters.
+          out() { go list -e -f '{{.ImportPath}} {{.IgnoredGoFiles}} {{.IgnoredOtherFiles}}' "$@" ./...; }
+          lint() { "$RUNNER_TEMP/golangci-lint" run --config "$CONFIGS/golangci.yaml" "$@"; }
+          failed=
+          plain=$(out)
+          own=$([ ! -f .go-test-tags ] || tr -d '[:space:]' <.go-test-tags)
+          for tags in noui $own; do
+            tagged=$(out -tags "$tags")
+            if [ "$tagged" = "$plain" ]; then
+              [ "$tags" = noui ] || { echo "::error::The tags in .go-test-tags ($tags) change no file of this module"; failed="$failed $tags"; }
+              continue
+            fi
+            echo "with $tags"
+            lint --build-tags "$tags" || failed="$failed $tags"
+            go vet -tags "$tags" ./... || failed="$failed $tags"
+            go test -count=1 -tags "$tags" ./... || failed="$failed $tags"
+          done
+          for os in $([ ! -f .go-os ] || tr , ' ' <.go-os); do
+            echo "for $os"
+            GOOS=$os lint || failed="$failed $os"
+            { GOOS=$os go vet ./... && GOOS=$os GOARCH=arm64 go vet ./...; } || failed="$failed $os"
+          done
+          [ -z "$failed" ] || { echo "::error::These did not pass:$failed"; exit 1; }
       - name: Known holes (govulncheck)
         if: ${{ !cancelled() }}
         env:
@@ -129,6 +170,62 @@ jobs:
           # shellcheck source=/dev/null
           . "$FUNCTIONS"
           GOMODCACHE=$(go env GOMODCACHE) licences
+
+  go-elsewhere:
+    needs: plan
+    if: needs.plan.outputs.systems != '[]'
+    outputs:
+      crashed: ${{ steps.test.outputs.crashed }}
+    strategy: &parts
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.systems) }}
+    runs-on: &system ${{ matrix.part.os == 'darwin' && 'macos-latest' || 'windows-latest' }}
+    timeout-minutes: 30
+    defaults: &folder
+      run:
+        shell: bash
+        working-directory: ${{ matrix.part.dir }}
+    steps: &tests
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ${{ matrix.part.dir }}/go.mod
+          cache-dependency-path: ${{ matrix.part.dir }}/go.sum
+      - run: go mod verify
+      - id: test
+        run: |
+          go test -race -count=1 ./... 2>&1 | tee "$RUNNER_TEMP/log" && exit 0
+          # Some Windows machines crash Go, https://github.com/golang/go/issues/81238. Where
+          # that is all that failed, everything runs once more, on other machines. The crash
+          # stands before the FAIL line of its package, and its own traceback can end in the
+          # second fatal error (https://github.com/golang/go/issues/83101).
+          [ "$RUNNER_OS" = Windows ] || exit 1
+          awk -v crash='fatal error: exception dispatched below goroutine stack bottom' \
+            -v after='fatal error: unsafe.Slice: len out of range' '
+            { sub(/\r$/, ""); last = $0 }
+            /^fatal error: / && !index($0, crash) && !(seen && $0 == after) { bad = 1 }
+            index($0, crash) { seen = 1 }
+            /--- FAIL: |WARNING: DATA RACE|panic: / { bad = 1 }
+            /^FAIL\t/ { if (seen && /^FAIL\t[^\t]+\t[0-9.]+s$/) died = 1; else bad = 1 }
+            /^(ok  |\?   |FAIL)\t/ { seen = 0 }
+            END { exit (bad || !died || last != "FAIL") }
+          ' "$RUNNER_TEMP/log" || exit 1
+          fault='title=A fault of Go itself::Go crashed on this machine and nothing else failed, https://github.com/golang/go/issues/81238.'
+          [ "$GITHUB_JOB" = go-elsewhere ] || { echo "::error $fault It did so twice, start the run again."; exit 1; }
+          echo "::warning $fault Everything runs once more on other machines."
+          echo crashed=true >>"$GITHUB_OUTPUT"
+
+  go-elsewhere-again:
+    needs: [plan, go-elsewhere]
+    if: needs.go-elsewhere.outputs.crashed == 'true'
+    strategy: *parts
+    runs-on: *system
+    timeout-minutes: 30
+    defaults: *folder
+    steps: *tests
 
   # A web package brings its own checks: the scripts typecheck, lint and test, and
   # every typecheck:... and lint:... beside them.
@@ -348,7 +445,7 @@ jobs:
 
   # A part that plan left out is fine; anything else that did not succeed is not.
   validate:
-    needs: [plan, go, web, shell, alerts, texts, image]
+    needs: [plan, go, go-elsewhere, go-elsewhere-again, web, shell, alerts, texts, image]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -357,4 +454,5 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
-          jq -e '.plan.result == "success" and all(.[]; .result == "success" or .result == "skipped")' <<<"$NEEDS"
+          jq -e '.plan.result == "success" and all(.[]; .result == "success" or .result == "skipped")
+            and (."go-elsewhere".outputs.crashed != "true" or ."go-elsewhere-again".result == "success")' <<<"$NEEDS"

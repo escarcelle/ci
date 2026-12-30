@@ -188,29 +188,95 @@ func plan(r *repo, base string, out io.Writer) error {
 	var modules []string
 	image := false
 	for _, p := range r.parts {
-		mine := func(f string) bool {
-			// A go.mod that comes or goes also changes what the module around it holds.
-			return r.owner(f).Dir == p.Dir || path.Base(f) == goMod && strings.HasPrefix(f, p.prefix())
+		touched, touchErr := r.touched(p, changed)
+		if touchErr != nil {
+			return touchErr
 		}
-		if p.Code && (all || slices.ContainsFunc(changed, mine)) {
+		if p.Code && (all || touched) {
 			modules = append(modules, p.Dir)
 		}
 		// A build may copy any file of the repository, other modules included.
 		image = image || p.Image && (all || slices.ContainsFunc(changed, r.ships))
 	}
-	touched := func(is func(string) bool) bool {
+	anyOf := func(is func(string) bool) bool {
 		return slices.ContainsFunc(changed, is) || all && slices.ContainsFunc(r.files, is)
 	}
-	shell := touched(func(f string) bool { return strings.HasSuffix(f, ".sh") })
-	alerts := touched(func(f string) bool { return strings.HasPrefix(f, "alerts/") })
+	shell := anyOf(func(f string) bool { return strings.HasSuffix(f, ".sh") })
+	alerts := anyOf(func(f string) bool { return strings.HasPrefix(f, "alerts/") })
 	// Any file may be the one a text links to.
 	texts := slices.ContainsFunc(r.files, func(f string) bool { return strings.HasSuffix(f, ".md") })
 	web, err := r.web(changed, all)
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(out, "modules=%s\nweb=%s\nimage=%t\nshell=%t\nalerts=%t\ntexts=%t\n", list(modules), web, image, shell, alerts, texts)
+	systems, err := r.systems(modules)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "modules=%s\nsystems=%s\nweb=%s\nimage=%t\nshell=%t\nalerts=%t\ntexts=%t\n", list(modules), systems, web, image, shell, alerts, texts)
 	return err
+}
+
+// touched reports whether a change has to check p: one to a file of its own, to a module
+// its tests read, or to a go.mod below it, which changes what p holds as it comes or goes.
+func (r *repo) touched(p part, changed []string) (bool, error) {
+	reads, err := r.line(p.Dir, ".go-test-reads", r.modules())
+	return slices.ContainsFunc(changed, func(f string) bool {
+		owner := r.owner(f).Dir
+		return owner == p.Dir || slices.Contains(reads, owner) || path.Base(f) == goMod && strings.HasPrefix(f, p.prefix())
+	}), err
+}
+
+// system is a module and a system beside Linux that it is made for.
+type system struct {
+	Dir string `json:"dir"`
+	OS  string `json:"os"`
+}
+
+// systems reads them from a file .go-os beside the go.mod.
+func (r *repo) systems(modules []string) (string, error) {
+	systems := []system{}
+	for _, dir := range modules {
+		names, err := r.line(dir, ".go-os", []string{"darwin", "windows"})
+		if err != nil {
+			return "", err
+		}
+		for _, name := range names {
+			systems = append(systems, system{Dir: dir, OS: name})
+		}
+	}
+	b, err := json.Marshal(systems)
+	return string(b), err
+}
+
+// line reads a file with one line of names, such as "darwin,windows". Without the file it is empty.
+func (r *repo) line(dir, file string, allowed []string) ([]string, error) {
+	name := path.Join(dir, file)
+	if !slices.Contains(r.files, name) {
+		return nil, nil
+	}
+	b, err := os.ReadFile(path.Join(r.dir, name))
+	if err != nil {
+		return nil, err
+	}
+	names := strings.Split(strings.TrimSpace(string(b)), ",")
+	for _, n := range names {
+		if !slices.Contains(allowed, n) {
+			return nil, fmt.Errorf("%s names %q; it takes these, with a comma between: %s", name, n, strings.Join(allowed, ","))
+		}
+	}
+	return names, nil
+}
+
+// modules are the folders of the Go modules.
+func (r *repo) modules() []string {
+	var dirs []string
+	for _, p := range r.parts {
+		if p.Module != "" {
+			dirs = append(dirs, p.Dir)
+		}
+	}
+	return dirs
 }
 
 // ships reports whether a change to f reaches somebody who uses the part. A text
