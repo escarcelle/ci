@@ -136,7 +136,7 @@ jobs:
           case $code in
             0) [ -z "$open" ] || gh issue close "$open" --comment "Every link works: $RUN" ;;
             2)
-              { cat "$RUNNER_TEMP/out/links.md"; printf '\nFound by %s. This closes by itself when the next look, a month later or started by hand, finds none.\n' "$RUN"; } >"$RUNNER_TEMP/body.md"
+              { sed -n '/^### /,$p' "$RUNNER_TEMP/out/links.md"; printf '\nFound by %s. This closes by itself when the next look, a month later or started by hand, finds none.\n' "$RUN"; } >"$RUNNER_TEMP/body.md"
               if [ -n "$open" ]; then gh issue edit "$open" --body-file "$RUNNER_TEMP/body.md"
               else gh issue create --title "$TITLE" --assignee cplieger --body-file "$RUNNER_TEMP/body.md"; fi
               ;;
