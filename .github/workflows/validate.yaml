@@ -375,7 +375,7 @@ jobs:
             example || !/^\|/ { table = 0; next }
             !table { table = 1; alerts = /^\| *Alert *\|/; next }
             alerts { split($0, cell, "|"); print cell[2] }' docs/monitoring.md | grep -o '`[^`]*`' | tr -d '`' | LC_ALL=C sort -u >"$RUNNER_TEMP/listed"
-          sed -nE 's/^ *(- )?alert: *"?([A-Za-z0-9_]+).*$/\2/p' alerts/*.yaml | LC_ALL=C sort -u >"$RUNNER_TEMP/defined"
+          sed -nE 's/^ *(- )?alert: *["'"'"']?([A-Za-z0-9_]+).*$/\2/p' alerts/*.yaml | LC_ALL=C sort -u >"$RUNNER_TEMP/defined"
           diff -U 0 --label 'docs/monitoring.md' "$RUNNER_TEMP/listed" --label 'alerts/' "$RUNNER_TEMP/defined" || {
             echo '::error file=docs/monitoring.md::Its table of alerts and the rules in alerts/ name different ones, see the log'
             exit 1
