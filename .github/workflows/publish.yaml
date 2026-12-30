@@ -211,6 +211,20 @@ jobs:
           size=$(docker buildx imagetools inspect --raw "$IMAGE@$amd64" | jq -er '[.layers[].size] | add / 100000 | round / 10')
           bash "$CONFIGS/badge.sh" size.json 'image size' "$size MB" blue
 
+      - name: List all its parts
+        if: steps.image.outputs.digest != '' && steps.now.outputs.stable != ''
+        env:
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          docker buildx imagetools inspect "$IMAGE@$DIGEST" --format '{{json (index .SBOM "linux/amd64").SPDX}}' >"$RUNNER_TEMP/sbom.spdx.json"
+          jq -e '.packages | length > 0' "$RUNNER_TEMP/sbom.spdx.json"
+      - name: Sign where the list comes from
+        id: listed
+        if: steps.image.outputs.digest != '' && steps.now.outputs.stable != ''
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/sbom.spdx.json
+
       - name: Write the release page
         id: page
         if: steps.now.outputs.stable != ''
@@ -218,6 +232,7 @@ jobs:
           STABLE: ${{ steps.now.outputs.stable }}
           PREVIOUS: ${{ steps.now.outputs.previous }}
           LATEST: ${{ steps.now.outputs.latest }}
+          LISTED: ${{ steps.listed.outputs.bundle-path }}
           PROOF: ${{ steps.proof.outputs.bundle-path }}
           VERSION: ${{ steps.now.outputs.image }}
         run: |
@@ -258,13 +273,8 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$STABLE" ${PREVIOUS:+-f "previous_tag_name=$PREVIOUS"} --jq .body >>"$notes"
           files=()
           if [ -n "$PROOF" ]; then
-            cp "$PROOF" "$RUNNER_TEMP/attestation.jsonl"
-            files=("$RUNNER_TEMP/attestation.jsonl")
-          fi
-          if [ -n "$VERSION" ]; then
-            docker buildx imagetools inspect "$IMAGE:$STABLE" --format '{{json (index .SBOM "linux/amd64").SPDX}}' >"$RUNNER_TEMP/sbom.spdx.json"
-            jq -e '.packages | length > 0' "$RUNNER_TEMP/sbom.spdx.json"
-            files+=("$RUNNER_TEMP/sbom.spdx.json")
+            jq -c . "$PROOF" "$LISTED" >"$RUNNER_TEMP/attestation.jsonl"
+            files=("$RUNNER_TEMP/attestation.jsonl" "$RUNNER_TEMP/sbom.spdx.json")
           fi
           for f in grafana-dashboard*.json alerts/promql.yaml alerts/logql.yaml docs/openapi.json; do
             [ ! -f "$f" ] || [ -L "$f" ] || files+=("$f")
