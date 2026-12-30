@@ -64,6 +64,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           gh api --paginate "orgs/$OWNER/repos?type=public&per_page=100" --jq '.[] | select(.archived | not) | .full_name' >repositories
+          [ -s repositories ]
           while read -r repository; do
             gh api --paginate "repos/$repository/actions/workflows?per_page=100" --jq '.workflows[] | select(.state == "disabled_inactivity") | .html_url'
           done <repositories >off
@@ -82,4 +83,4 @@ jobs:
     with:
       checks: >-
         ${{ needs.changes.result == 'success' && needs.switched-off.result == 'success' && needs.ci.result
-        || format('{0}, the list of changes elsewhere: {1}, timed runs that GitHub switched off: {2}', needs.ci.result, needs.changes.result, needs.switched-off.result) }}
+        || format('{0}, the list of changes elsewhere: {1}, the search for timed runs that GitHub switched off: {2}', needs.ci.result, needs.changes.result, needs.switched-off.result) }}
