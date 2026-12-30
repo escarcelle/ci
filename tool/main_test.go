@@ -252,3 +252,16 @@ func TestParseTagRefusesOtherForms(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanLooksAtWhatMonitorsAnApp(t *testing.T) {
+	h := newHistory(t)
+	h.commit("alerts/promql.yaml", "1", "docs/monitoring.md", "1", "grafana-dashboard-errors.json", "1", "testdata/grafana-dashboard.json", "1", "a.txt", "1")
+	for f, want := range map[string]string{
+		"alerts/promql.yaml": "true", "docs/monitoring.md": "true", "grafana-dashboard-errors.json": "true",
+		"testdata/grafana-dashboard.json": "false", "a.txt": "false",
+	} {
+		base := h.git("rev-parse", "HEAD")
+		h.commit(f, "of "+f)
+		h.want("modules=[]\nsystems=[]\nweb=[]\nimage=false\nshell=false\nalerts="+want+"\ntexts=true\n", "plan", "-base", base)
+	}
+}

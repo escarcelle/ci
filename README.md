@@ -17,7 +17,7 @@ Every pull request runs only the parts it touches. A change to a workflow, and t
 | Shell scripts | shellcheck, shfmt, and `tests/shell/run.sh` where there is one |
 | Python scripts, with every change | ruff with its usual rules, or those of a `ruff.toml` in the repository |
 | `Dockerfile` | hadolint, a build, the repository's own tests of the image, and a search for passwords in it. A serious hole that the request brings into the image is a warning |
-| `alerts/` | promtool with its tests, lokitool |
+| `alerts/`, `docs/monitoring.md` and `grafana-dashboard*.json` | promtool with its tests, lokitool, whether the page lists exactly the alerts there are, and [the dashboard check](https://github.com/cplieger/ci/blob/main/docs/workflows.md#the-dashboard-check) |
 | Markdown, with every change | markdownlint, and lychee for the links inside the repository |
 
 A web package may say more in its `package.json`:
