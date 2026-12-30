@@ -229,10 +229,13 @@ jobs:
         run: |
           touch "$RUNNER_TEMP/open"
           # shellcheck disable=SC2016 # the marks are Markdown
-          gh issue list --author 'github-actions[bot]' --state open --limit 1000 --json number,title,body \
-            --jq '.[] | select(.title | test("^Fuzz\\w* in .* fails$")) | "\(.number) \(.body | capture("`(?<file>[^`]*testdata/fuzz/[^`]+)`").file) \(.title)"' |
-            while read -r number file title; do
-              if [ -e "$file" ]; then gh issue close "$number" --comment 'The input is one of the tests now.'
+          gh issue list --author 'github-actions[bot]' --state open --limit 1000 --json number,title,body,comments \
+            --jq '.[] | select(.title | test("^Fuzz\\w* in .* fails$")) | "\(.number) \([.body, .comments[].body] | map(scan("`([^`]*testdata/fuzz/[^`]+)`")[0]) | unique | join(":")) \(.title)"' |
+            while read -r number files title; do
+              missing=
+              IFS=: read -ra files <<<"$files"
+              for file in "${files[@]}"; do [ -e "$file" ] || missing=1; done
+              if [ -z "$missing" ]; then gh issue close "$number" --comment 'Every input is one of the tests now.'
               else echo "$number $title" >>"$RUNNER_TEMP/open"; fi
             done
           mkdir -p "$RUNNER_TEMP/found"
@@ -241,7 +244,7 @@ jobs:
             title="$test in $folder fails"
             # shellcheck disable=SC2016
             {
-              printf 'An input that the fuzzing found makes this test fail. Repair the code, and commit the input with it as `%s`. From then on every run of the tests tries it, and this issue closes by itself.\n\n~~~~\n' "$file"
+              printf 'An input that the fuzzing found makes this test fail. Repair the code, and commit the input with it as `%s`. From then on every run of the tests tries it. This issue closes by itself once every input it names is there.\n\n~~~~\n' "$file"
               head -c 5000 "$RUNNER_TEMP/found/$file"
               printf '\n~~~~\n\nWith the file in place, `go test -run %s/%s` in the folder `%s` shows the failure. The file is also in %s, for 90 days.\n' "$test" "$(basename "$file")" "$folder" "$RUN"
             } >"$RUNNER_TEMP/body.md"
@@ -262,15 +265,22 @@ jobs:
           gh issue list --author 'github-actions[bot]' --state open --limit 1000 --json number,title,body --jq 'map(select(.title == env.TITLE))[0] // {}' >"$RUNNER_TEMP/issue.json"
           open=$(jq -r '.number // empty' "$RUNNER_TEMP/issue.json")
           jq -r --slurpfile issue "$RUNNER_TEMP/issue.json" '
-            . + {"the full check": {result: env.CHECKS}, "the issues of this run": {result: env.HERE}} | to_entries[]
+            .days.result as $days
+            | . + {"the full check": {result: env.CHECKS}, "the issues of this run": {result: env.HERE}} | to_entries[]
             | "- \(.key): " as $line
             | if .value.result == "success" then empty
-              elif .value.result != "skipped" then "\($line)\(.value.result) in \(env.RUN)"
+              elif .value.result != "skipped" or ($days != "success" and (.key | IN("fuzz", "links"))) then "\($line)\(.value.result) in \(env.RUN)"
               else $issue[0].body // "" | split("\n")[] | select(startswith($line)) end' <<<"$RESULTS" >"$RUNNER_TEMP/bad"
           if [ ! -s "$RUNNER_TEMP/bad" ]; then
             [ -z "$open" ] || gh issue close "$open" --comment "Good again: $RUN"
             exit 0
           fi
           { cat "$RUNNER_TEMP/bad"; printf '\nThis closes by itself once each of these was good again. Not each is due every night. Start the workflow CI by hand to try all of them now.\n'; } >"$RUNNER_TEMP/body.md"
-          if [ -n "$open" ]; then gh issue edit "$open" --body-file "$RUNNER_TEMP/body.md"
-          else gh issue create --title "$TITLE" --assignee cplieger --body-file "$RUNNER_TEMP/body.md"; fi
+          if [ -z "$open" ]; then
+            gh issue create --title "$TITLE" --assignee cplieger --body-file "$RUNNER_TEMP/body.md"
+            exit 0
+          fi
+          gh issue edit "$open" --body-file "$RUNNER_TEMP/body.md"
+          # A changed text sends no message, a comment does.
+          new=$(cut -d: -f1 "$RUNNER_TEMP/bad" | grep -vxFf <(jq -r .body "$RUNNER_TEMP/issue.json" | cut -d: -f1)) || exit 0
+          gh issue comment "$open" --body "Now this fails too:"$'\n\n'"$new"$'\n\n'"$RUN"
