@@ -180,7 +180,7 @@ func (r *repo) since(base string) (changed []string, all bool, err error) {
 }
 
 // monitoring is a file with alerts, the page that lists them, or a dashboard.
-var monitoring = regexp.MustCompile(`^(alerts/|docs/monitoring\.md$|grafana-dashboard(-[^/]+)?\.json$)`)
+var monitoring = regexp.MustCompile(`^(alerts/|docs/monitoring\.md$|grafana-dashboard[^/]*\.json$)`)
 
 // plan writes the parts a pull request has to check.
 func plan(r *repo, base string, out io.Writer) error {
