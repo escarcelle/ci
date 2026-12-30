@@ -57,7 +57,7 @@ RUN sh /ci/collect-licenses.sh --apk /image
 
 The texts are then in `/out/usr/share/licenses`. For a Go program, `sh /ci/collect-licenses.sh --name <image>` in the stage that builds it does the same for each module the program links. A part without any licence text ends the build, because somebody has to decide what to do about it.
 
-GitHub's merge queue runs the same once more on the newest state of `dev` before it merges.
+GitHub's merge queue runs the same once more on the newest state of `dev` before it merges. Who pushes to a request after auto-merge was switched on turns it red, because GitHub would merge what nobody has read. An update that Renovate opened stays green while only Renovate pushes.
 
 ## What is published
 

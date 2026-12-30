@@ -451,7 +451,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - env:
+      # GitHub keeps an order to merge (auto-merge) when somebody pushes once more, and would
+      # merge what nobody has read. The order of an app stands while only apps push.
+      - name: An order to merge from before this push
+        if: >-
+          contains(fromJSON('["synchronize", "reopened"]'), github.event.action) && github.event.pull_request.auto_merge
+          && !(github.event.pull_request.auto_merge.enabled_by.type == 'Bot' && github.event.sender.type == 'Bot')
+        run: |
+          echo '::error title=Auto-merge was on before this push::Switch it off and have the new commit read. Then close the request and open it again, so that it is checked anew, and switch it on.'
+          exit 1
+      - if: ${{ !cancelled() }}
+        env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
