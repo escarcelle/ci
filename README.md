@@ -15,6 +15,7 @@ Every pull request runs only the parts it touches. A change to a workflow, and t
 | A Go module in its other builds | tests and golangci-lint once more without the web page, where the build tag `noui` changes its files, and with the tags in a file `.go-test-tags` beside the `go.mod`, such as `integration`. A program for other systems names them in `.go-os`, such as `darwin,windows`, is tested on macOS and Windows too, and uses no other module of ours there, because those are made for Linux. If its tests read files of another module of the repository, it names that folder in `.go-test-reads` and is checked with it |
 | Each web package, a folder whose `package.json` has scripts | its own scripts `typecheck`, `lint` and `test`, with every `typecheck:…` and `lint:…` beside them, licences as for Go, and known holes in what it ships (npm audit), which only the night fails for |
 | Shell scripts | shellcheck, shfmt, and `tests/shell/run.sh` where there is one |
+| `renovate.json`, also in `.github/` | Renovate's own check of its settings |
 | Python scripts, with every change | ruff with its usual rules, or those of a `ruff.toml` in the repository |
 | `Dockerfile` | hadolint, a build, the repository's own tests of the image, and a search for passwords in it. A serious hole that the request brings into the image is a warning |
 | `alerts/`, `docs/monitoring.md` and `grafana-dashboard*.json` | promtool with its tests, lokitool, whether the page lists exactly the alerts there are, and [the dashboard check](https://github.com/cplieger/ci/blob/main/docs/workflows.md#the-dashboard-check) |
@@ -69,7 +70,7 @@ GitHub's merge queue runs the same once more on the newest state of `dev` before
 
 The branch `main` points to the newest stable version of the repository, so that links and saved scripts find it. Nobody works on it. A repository whose versions are all those of folders has no `main`.
 
-The release page of a stable version lists every Go module and Linux package whose version changed, with the old and the new one. It also holds the repository's dashboards, alert rules and API document, and the programs it offers.
+The release page of a stable version lists every Go module and Linux package whose version changed, with the old and the new one. It also holds the repository's dashboards, alert rules and API document, the programs it offers, and for an image the list of all its parts on amd64, `sbom.spdx.json`.
 
 ### Programs to download
 

@@ -52,6 +52,17 @@ jobs:
         run: |
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -ignore '"\$/' -ignore 'unexpected key "queue"'
           pipx run zizmor==1.30.0 --offline .
+      # configs/renovate.json is what every repository uses, from ci.
+      - name: Settings of Renovate
+        if: ${{ !cancelled() && hashFiles('renovate.json', '.github/renovate.json', 'configs/renovate.json') != '' }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          # renovate: datasource=docker depName=ghcr.io/renovatebot/renovate
+          RENOVATE: ghcr.io/renovatebot/renovate:45.56.0@sha256:0190da03e9fd33a6140ff2f0dd4ce404a41bd06092b071b03996ce634b6e130b
+        run: |
+          mapfile -t files < <(git ls-files renovate.json .github/renovate.json configs/renovate.json)
+          if [ -n "$BASE" ] && git diff --quiet "$BASE...HEAD" -- "${files[@]}" .github/workflows; then exit 0; fi
+          docker run --rm -v "$PWD:/repo:ro" -w /repo "$RENOVATE" renovate-config-validator --strict --no-global "${files[@]}"
       - name: Python scripts (ruff)
         if: ${{ !cancelled() }}
         run: pipx run ruff==0.17.8 check --target-version py315 .
