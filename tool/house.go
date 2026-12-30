@@ -20,12 +20,13 @@ const (
 )
 
 // house names what breaks a rule that holds in every repository of ours: the form of the
-// NOTICE, the licence beside each package that is published, and no page with a version
-// for a title, because such a page is about a day and not about a change.
+// NOTICE, the licence beside each package that is published, no page with a version for a
+// title, because such a page is about a day and not about a change, and no generated file
+// that nothing generates any more.
 func house(r *repo, repository string, out io.Writer) error {
 	var faults []string
 	for _, find := range []func() ([]string, error){
-		func() ([]string, error) { return r.notice(repository) }, r.copies, r.titles,
+		func() ([]string, error) { return r.notice(repository) }, r.copies, r.titles, r.orphans,
 	} {
 		found, err := find()
 		if err != nil {
@@ -164,6 +165,31 @@ func versioned(text string, moving bool) []int {
 		}
 	}
 	return lines
+}
+
+var (
+	generator = regexp.MustCompile(`/wiregen(/v\d+)? v\d`)
+	made      = regexp.MustCompile(`\.gen\.[^/]+$|(^|/)wiregen-manifest\.json$`)
+)
+
+// orphans looks for wiregen's files in a repository with Go modules, none of which uses it.
+func (r *repo) orphans() ([]string, error) {
+	modules := false
+	for _, p := range r.parts {
+		if !p.Code {
+			continue
+		}
+		b, err := r.read(path.Join(p.Dir, goMod))
+		if err != nil || generator.Match(b) {
+			return nil, err
+		}
+		modules = true
+	}
+	i := slices.IndexFunc(r.files, func(f string) bool { return made.MatchString(f) && !sample.MatchString(f) })
+	if !modules || i < 0 {
+		return nil, nil
+	}
+	return []string{fault(r.files[i], "It is a generated file, and no module here uses wiregen, so nothing keeps it up to date")}, nil
 }
 
 // read is what a file holds, nothing without one.

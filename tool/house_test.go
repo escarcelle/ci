@@ -33,6 +33,10 @@ func TestHouseNamesEachBrokenRule(t *testing.T) {
 			},
 			want: []string{"docs/a.md,line=2", "docs/a.md,line=3", "docs/migrating.md,line=1", "docs/migrating.md,line=2"},
 		},
+		"a generated file nothing makes": {files: []string{"web/types.gen.ts", "1"}, want: []string{"web/types.gen.ts"}},
+		"a generated file and its generator": {
+			files: []string{"web/types.gen.ts", "1", "gen/go.mod", "module gen\n\nrequire example.com/go/wiregen/v3 v3.0.0\n", "gen/main.go", "package main"},
+		},
 		"titles that name no version": {
 			files: []string{"docs/a.md", "## From 10.0.0.1 to the server\n## From the start\n```md\n## From v1.0.0\n```\nFrom v1.0.0 on\n", "README.md", "## From v1.0.0\n"},
 		},
