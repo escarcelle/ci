@@ -66,4 +66,7 @@ func TestPlanRefusesAWebPackageThatLacksAWord(t *testing.T) {
 	h = newHistory(t)
 	h.commit("package.json", "{"+strings.Replace(scripts, `"lint:fix"`, `"lint:css": "stylelint css", "lint:fix"`, 1)+"}", "css/a.css", "a{}", "package-lock.json", "{}")
 	h.want(jobs(job(".", "lts/*", "", true, "", "", "")), "plan")
+	h = newHistory(t)
+	h.commit("package.json", `{"ci": {"shards": 1}, "scripts": {"typecheck": "tsc", "lint": "eslint .", "test": "vitest --run && report"}}`, "package-lock.json", "{}")
+	h.want(jobs(job(".", "lts/*", "", true, "", "", "")), "plan")
 }

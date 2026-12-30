@@ -45,6 +45,21 @@ func TestHouseNamesEachBrokenRule(t *testing.T) {
 			},
 			want: []string{"web/types.gen.ts"},
 		},
+		"a generated file whose generator is only tried": {
+			files: []string{
+				"web/types.gen.ts", "1", "testdata/gen/main.go", "package main\n\nimport \"example.com/go/wiregen/v3\"\n",
+				"gen/main_test.go", "package main\n\nimport \"example.com/go/wiregen/v3\"\n",
+			},
+			want: []string{"web/types.gen.ts"},
+		},
+		"a page with two comparisons in a line": {
+			files: []string{"docs/migrating.md", "`git diff v1.0.0..v1.0.0` or `git diff v1.0.0..v9.0.0`\n"},
+			want:  []string{"docs/migrating.md,line=1"},
+		},
+		"a title behind a block that looks closed": {
+			files: []string{"docs/a.md", "```\n```sh\n## From v1.0.0\n```\n## Since v1.0.0\n"},
+			want:  []string{"docs/a.md,line=5"},
+		},
 		"a file of another tool in what is served": {files: []string{"static/buf.gen.yaml", "1"}},
 		"pages about versions that are not out": {
 			files: []string{
