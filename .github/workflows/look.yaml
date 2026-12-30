@@ -124,7 +124,7 @@ jobs:
           [ "$code" = 7 ] || exit "$code"
           # Never what it is, and in a public repository not where either: everybody reads this log.
           if [ "$private" = true ]; then jq -r '.[] | "\(.RuleID) in \(.File), line \(.StartLine): \(.Fingerprint)"' "$RUNNER_TEMP/found" | sort -u; fi
-          echo "::error title=A password or key in an old commit::$(jq length "$RUNNER_TEMP/found") found. Withdraw each where it was issued, because it stays readable. Then add its fingerprint to .gitleaksignore. If it is no password at all, the fingerprint is enough. This shows them: gitleaks git . --redact -v --log-opts='--full-history --all'"
+          echo "::error title=A password or key in an old commit::$(jq length "$RUNNER_TEMP/found") found. Withdraw each where it was issued, because it stays readable. Then add its fingerprint to .gitleaksignore. If it is no password at all, the fingerprint is enough. This shows them: gitleaks git . --redact -v --log-opts='--full-history --all --diff-merges=first-parent'"
           exit 1
 
   links:
