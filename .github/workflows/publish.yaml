@@ -204,7 +204,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           amd64=$(docker buildx imagetools inspect --raw "$IMAGE@$DIGEST" | jq -er '[.manifests[] | select(.platform.os == "linux" and .platform.architecture == "amd64").digest][0]')
-          size=$(docker buildx imagetools inspect --raw "$IMAGE@$amd64" | jq -er '[.layers[].size] | add / 1048576 * 10 | round / 10')
+          size=$(docker buildx imagetools inspect --raw "$IMAGE@$amd64" | jq -er '[.layers[].size] | add / 100000 | round / 10')
           bash "$CONFIGS/badge.sh" size.json 'image size' "$size MB" blue
 
       - name: Write the release page

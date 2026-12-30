@@ -8,8 +8,9 @@ json=$(jq -nc --arg label "$2" --arg message "$3" --arg color "$4" '{schemaVersi
 repo='repos/{owner}/{repo}'
 
 write() {
-  local commit old tree
-  if [ -z "$(gh api "$repo/git/matching-refs/heads/badges" --jq '.[] | select(.ref == "refs/heads/badges") | .ref')" ]; then
+  local branch commit old tree
+  branch=$(gh api "$repo/git/matching-refs/heads/badges" --jq '.[] | select(.ref == "refs/heads/badges") | .ref') || return
+  if [ -z "$branch" ]; then
     # Its first commit has no parent, so the branch holds the badges alone.
     tree=$(jq -n --arg path "$file" --arg content "$json" '{tree: [{$path, mode: "100644", type: "blob", $content}]}' | gh api "$repo/git/trees" --input - --jq .sha) \
       && commit=$(gh api "$repo/git/commits" -f message="chore: $file" -f tree="$tree" --jq .sha) \

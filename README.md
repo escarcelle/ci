@@ -72,7 +72,7 @@ Once a day the published images are scanned. If a new build closes a serious hol
 
 ### Badges
 
-The branch `badges` of a repository holds what its README can show with [shields.io](https://shields.io/badges/endpoint-badge). `size.json` is the download size of the newest image on amd64:
+The branch `badges` of a repository holds what its README can show with [shields.io](https://shields.io/badges/endpoint-badge). `size.json` is the download size of the newest image on amd64, from the first image on:
 
 ```markdown
 ![Image size](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/escarcelle/<repository>/badges/size.json)
