@@ -9,7 +9,10 @@ module=$(go list -m)
   echo 'a program, which nobody builds upon'
   exit 0
 }
-versions=$(GOFLAGS='' go list -m -versions -f '{{range .Versions}}{{println .}}{{end}}' "$module")
+versions=$(GOFLAGS='' go list -m -versions -f '{{range .Versions}}{{println .}}{{end}}' "$module") || {
+  echo "::warning::The versions of $module cannot be read, so nothing is compared. In a private repository that is always so."
+  exit 0
+}
 base=$(grep -v -- - <<<"$versions" | tail -1) || true
 [ -n "$base" ] || {
   echo "$module has no stable version to compare with"
@@ -25,7 +28,7 @@ cat "$out/report"
 [ "$code" != 0 ] || exit 0
 awk '/^# / { package = $2 } /^#/ { broken = /^## incompatible changes/; next } broken && NF { print package ": " $0 }' "$out/report" >"$out/broken"
 # Without one it is another fault, such as a package that does not build.
-[ -s "$out/broken" ] || exit "$code"
+if [ ! -s "$out/broken" ] || grep -qx 'Errors were found in one or more packages\.' "$out/report"; then exit "$code"; fi
 touch "$out/accepted"
 [ ! -f api-accept.txt ] || cp api-accept.txt "$out/accepted"
 if left=$(grep -vxFf "$out/accepted" "$out/broken"); then

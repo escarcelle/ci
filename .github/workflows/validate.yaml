@@ -152,15 +152,15 @@ jobs:
       - name: Generated files are up to date (wiregen)
         if: ${{ !cancelled() }}
         run: |
-          before=$(git status --porcelain)
+          state() { git status --porcelain && git --no-pager diff; }
+          before=$(state)
           go list -f '{{if eq .Name "main"}}{{.ImportPath}} {{join .Deps " "}}{{end}}' ./... >"$RUNNER_TEMP/programs-deps"
           awk '/\/wiregen(\/v[0-9]+)?( |$)/ { print $1 }' "$RUNNER_TEMP/programs-deps" | while read -r generator; do
             echo "$generator"
             go run "$generator"
           done
-          [ "$(git status --porcelain)" = "$before" ] || {
-            git status --short
-            git --no-pager diff
+          [ "$(state)" = "$before" ] || {
+            state
             echo '::error::These generated files are not what their source says. Run the generator named in the log and commit what it writes.'
             exit 1
           }
