@@ -51,7 +51,7 @@ func (r *repo) web(changed []string, all bool) (string, error) {
 		dir := path.Dir(f)
 		around := path.Dir(dir)
 		near := func(f string) bool { return around == "." || strings.HasPrefix(f, around+"/") }
-		if path.Base(f) != "package.json" || strings.Contains("/"+f, "/testdata/") || strings.Contains("/"+f, "/fixtures/") ||
+		if path.Base(f) != packageJSON || strings.Contains("/"+f, "/testdata/") || strings.Contains("/"+f, "/fixtures/") ||
 			!all && !slices.ContainsFunc(changed, near) {
 			continue
 		}
@@ -68,7 +68,7 @@ func (r *repo) web(changed []string, all bool) (string, error) {
 
 func (r *repo) webPackage(dir string) (webPackage, error) {
 	var p webPackage
-	b, err := os.ReadFile(path.Join(r.dir, dir, "package.json"))
+	b, err := os.ReadFile(path.Join(r.dir, dir, packageJSON))
 	if err != nil {
 		return p, err
 	}

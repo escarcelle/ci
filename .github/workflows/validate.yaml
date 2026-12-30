@@ -40,6 +40,11 @@ jobs:
           CITOOL: ${{ steps.citool.outputs.bin }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: '"$CITOOL" plan -base "$BASE" | tee -a "$GITHUB_OUTPUT"'
+      - name: House rules
+        if: ${{ !cancelled() }}
+        env:
+          CITOOL: ${{ steps.citool.outputs.bin }}
+        run: '"$CITOOL" house "$GITHUB_REPOSITORY"'
       - name: Workflows (actionlint, zizmor)
         env:
           GOFLAGS: ""
@@ -142,8 +147,16 @@ jobs:
             go vet -tags "$tags" ./... || failed="$failed $tags"
             go test -count=1 -tags "$tags" ./... || failed="$failed $tags"
           done
+          self=$(go list -m)
           for os in $([ ! -f .go-os ] || tr , ' ' <.go-os); do
             echo "for $os"
+            # Our libraries are made for Linux alone.
+            for arch in amd64 arm64; do
+              GOOS=$os GOARCH=$arch go list -deps -test -f '{{with .Module}}{{.Path}}{{end}}' ./... >"$RUNNER_TEMP/deps"
+              ours=$(sort -u "$RUNNER_TEMP/deps" | grep -E '^(github\.com/(cplieger|escarcelle)|go\.escarcelle\.dev)/' | grep -vxF "$self") || continue
+              echo "::error::Built for $os, this module holds others of ours, which are made for Linux alone: $(paste -sd" " <<<"$ours")"
+              failed="$failed $os"
+            done
             GOOS=$os lint || failed="$failed $os"
             { GOOS=$os go vet ./... && GOOS=$os GOARCH=arm64 go vet ./...; } || failed="$failed $os"
           done
