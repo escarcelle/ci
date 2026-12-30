@@ -110,6 +110,18 @@ jobs:
           package-manager-cache: false
       - run: go mod verify
       - run: go mod tidy -diff
+      # Of two repositories that need each other neither can get its next version first.
+      - name: No circle through another repository of ours
+        if: ${{ !cancelled() }}
+        run: |
+          git grep -hE '^module ' -- ':(top)go.mod' ':(top)*/go.mod' ':(exclude,top)*testdata/*' >"$RUNNER_TEMP/own"
+          GOWORK=off go mod graph >"$RUNNER_TEMP/graph"
+          back=$(awk '
+            { a = $1; b = $2; sub(/@.*/, "", a); sub(/@.*/, "", b); sub(/\/v[0-9]+$/, "", a); sub(/\/v[0-9]+$/, "", b) }
+            NR == FNR { own[b]; next }
+            a ~ /^(github\.com\/(cplieger|escarcelle)|go\.escarcelle\.dev)\// && !(a in own) && b in own { print "  " $1 " needs " $2 }
+          ' "$RUNNER_TEMP/own" "$RUNNER_TEMP/graph")
+          [ -z "$back" ] || { echo "::error::This module needs one of another repository of ours, which needs this repository in turn:"; echo "$back"; exit 1; }
       # Before the tests, because it wants the tree as it was committed.
       - name: What the module offers others (gorelease)
         env:
