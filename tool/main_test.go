@@ -253,6 +253,19 @@ func TestParseTagRefusesOtherForms(t *testing.T) {
 	}
 }
 
+func TestPlanChecksAGeneratorWithTheCodeItReadsAndTheFilesItWrites(t *testing.T) {
+	h := newHistory(t)
+	h.commit("go.mod", root, "a.go", "1", "gen/go.mod", "module example.com/lib/gen\n\nrequire example.com/go/wiregen/v3 v3.0.0\n", "gen/c.go", "1",
+		"web/go.mod", "module web-ignore\n", "web/types.gen.ts", "1", "web/b.ts", "1", "README.md", "1")
+	for f, want := range map[string]string{"a.go": `["gen","."]`, "web/types.gen.ts": `["gen"]`, "web/b.ts": `[]`, "README.md": `["."]`} {
+		base := h.git("rev-parse", "HEAD")
+		h.commit(f, "of "+f)
+		if out, err := h.run("plan", "-base", base); err != nil || !strings.HasPrefix(out, "modules="+want+"\n") {
+			t.Errorf("%s: %q, %v, want %s", f, out, err, want)
+		}
+	}
+}
+
 func TestPlanLooksAtWhatMonitorsAnApp(t *testing.T) {
 	h := newHistory(t)
 	h.commit("alerts/promql.yaml", "1", "docs/monitoring.md", "1", "grafana-dashboard-errors.json", "1", "testdata/grafana-dashboard.json", "1", "a.txt", "1")

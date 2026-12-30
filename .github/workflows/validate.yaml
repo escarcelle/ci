@@ -93,7 +93,14 @@ jobs:
           package-manager-cache: false
       - run: go mod verify
       - run: go mod tidy -diff
-      - run: go test -race -count=1 ./...
+      # Before the tests, because it wants the tree as it was committed.
+      - name: What the module offers others (gorelease)
+        env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+          GOTOOLCHAIN: auto
+        run: bash "$CONFIGS/api.sh"
+      - if: ${{ !cancelled() }}
+        run: go test -race -count=1 ./...
       - name: go vet, for both kinds of machine
         if: ${{ !cancelled() }}
         run: go vet ./... && GOARCH=arm64 go vet ./...
@@ -148,6 +155,22 @@ jobs:
             { GOOS=$os go vet ./... && GOOS=$os GOARCH=arm64 go vet ./...; } || failed="$failed $os"
           done
           [ -z "$failed" ] || { echo "::error::These did not pass:$failed"; exit 1; }
+      # Its generators are the programs that are built with wiregen.
+      - name: Generated files are up to date (wiregen)
+        if: ${{ !cancelled() }}
+        run: |
+          state() { git status --porcelain && git --no-pager diff; }
+          before=$(state)
+          go list -f '{{if eq .Name "main"}}{{.ImportPath}} {{join .Deps " "}}{{end}}' ./... >"$RUNNER_TEMP/programs-deps"
+          awk '/\/wiregen(\/v[0-9]+)?( |$)/ { print $1 }' "$RUNNER_TEMP/programs-deps" | while read -r generator; do
+            echo "$generator"
+            go run "$generator"
+          done
+          [ "$(state)" = "$before" ] || {
+            state
+            echo '::error::These generated files are not what their source says. Run the generator named in the log and commit what it writes.'
+            exit 1
+          }
       - name: The programs a release offers for download
         if: ${{ !cancelled() && matrix.module == '.' && hashFiles('.go-programs') != '' }}
         env:
