@@ -203,7 +203,7 @@ func (r *repo) nextPatch(p part, t tag, anew bool) (n tag, made bool, err error)
 }
 
 func notDependency(f string) bool {
-	return !slices.Contains([]string{goMod, "go.sum", "package.json", "package-lock.json", "Dockerfile"}, path.Base(f))
+	return !slices.Contains([]string{goMod, "go.sum", packageJSON, "package-lock.json", "Dockerfile"}, path.Base(f))
 }
 
 // place fills in what stands before t, and which names t takes over: vX.Y, vX
