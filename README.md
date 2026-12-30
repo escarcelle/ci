@@ -10,7 +10,7 @@ Every pull request runs only the parts it touches. A change to a workflow, and t
 
 | Part | Checks |
 | --- | --- |
-| Every repository | actionlint, zizmor, gitleaks over each commit of a request, and no dependency with a serious known hole that the request brings |
+| Every repository | actionlint, zizmor, and gitleaks over each commit of a request |
 | Each Go module | `go mod tidy`, tests with the race detector, SQLite with the libc it was translated for, golangci-lint, govulncheck, and the licences of what it uses. In a repository that is not under the GPL itself, one like the GPL stops the request. An exception is its name, such as `LGPL-3.0-only`, in a file `.trivyignore` of the module, below a comment that says why |
 | Each web package, a folder whose `package.json` has scripts | its own scripts `typecheck`, `lint` and `test`, with every `typecheck:…` and `lint:…` beside them, licences as for Go, and known holes in what it ships (npm audit), which only the night fails for |
 | Shell scripts | shellcheck, shfmt, and `tests/shell/run.sh` where there is one |

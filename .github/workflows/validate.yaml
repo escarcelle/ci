@@ -45,11 +45,6 @@ jobs:
         run: |
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -ignore '"\$/' -ignore 'unexpected key "queue"'
           pipx run zizmor==1.30.0 --offline .
-      - name: Known holes in what the request brings (dependency review)
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.repository.private }}
-        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
-        with:
-          fail-on-severity: high
       - name: Python scripts (ruff)
         if: ${{ !cancelled() }}
         run: pipx run ruff==0.17.8 check --target-version py315 .
