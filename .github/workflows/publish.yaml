@@ -195,6 +195,18 @@ jobs:
             [ "$(docker buildx imagetools inspect "$IMAGE:$name" --format '{{.Manifest.Digest}}')" = "$DIGEST" ]
           done
 
+      - name: Say how large it is (a badge)
+        if: steps.image.outputs.digest != ''
+        continue-on-error: true
+        env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          amd64=$(docker buildx imagetools inspect --raw "$IMAGE@$DIGEST" | jq -er '[.manifests[] | select(.platform.os == "linux" and .platform.architecture == "amd64").digest][0]')
+          size=$(docker buildx imagetools inspect --raw "$IMAGE@$amd64" | jq -er '[.layers[].size] | add / 100000 | round / 10')
+          bash "$CONFIGS/badge.sh" size.json 'image size' "$size MB" blue
+
       - name: Write the release page
         if: steps.now.outputs.stable != ''
         env:

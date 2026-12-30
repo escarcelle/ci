@@ -72,6 +72,14 @@ The release page of a stable version lists every Go module and Linux package who
 
 Once a day the published images are scanned. If a new build closes a serious hole, it is made and published in the same way. Every seventh day of an image a new build is also made when a package in it has changed. When that run or the full check of the night fails, an issue in the repository says so, and closes itself after a good night.
 
+### Badges
+
+The branch `badges` of a repository holds what its README can show with [shields.io](https://shields.io/badges/endpoint-badge). `size.json` is the download size of the newest image on amd64, from the first image on:
+
+```markdown
+[![Image size](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/escarcelle/<repository>/badges/size.json)](https://github.com/escarcelle/<repository>/pkgs/container/<repository>)
+```
+
 ### Numbers
 
 - Before the first stable version: `v1.0.0-dev.1`, `-dev.2` and so on. After the stable `v1.2.0`: `v1.3.0-dev.1` and so on.
