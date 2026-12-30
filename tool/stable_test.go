@@ -87,6 +87,10 @@ func TestNumberPublishesAPatchByItselfOnlyForDependencies(t *testing.T) {
 	h.commit("Dockerfile", "2")
 	h.git("tag", "v1.1.0", "v1.0.0")
 	h.want(nothing, "number", r10)
+	h.git("tag", "--delete", "v1.1.0")
+	h.want(stable(`["v1.0.3"]`, "v1.0.3", "v1.0 v1 latest", "", "v1.0.3", "v1.0.2", true), "number", r10)
+	h.git("tag", "v2.0.0", "HEAD~1") // since then only a part from outside changed
+	h.want(nothing, "number", r10)
 }
 
 func TestNumberKeepsAModuleOnItsOwnReleaseBranch(t *testing.T) {
@@ -132,7 +136,8 @@ func newShelf(t *testing.T) shelf {
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`<meta name="go-import" content="example.com git https://github.com/escarcelle/trial">`))
+		_, _ = w.Write([]byte(`<meta name="go-import" content="example.net git https://github.com/escarcelle/other">
+<meta name="go-import" content="example.com git https://github.com/escarcelle/trial">`))
 	}))
 	t.Cleanup(page.Close)
 	old := pages
@@ -175,17 +180,34 @@ func TestReleaseEndsTheLinesBefore(t *testing.T) {
 	s := newShelf(t)
 	s.commit("go.mod", root, "a.go", "1")
 	s.git("tag", "v1.0.0")
-	s.git("push", "-q", "origin", "HEAD:refs/heads/release/1.0", "HEAD:refs/heads/release/sub/1.0", "HEAD:refs/heads/release/1.2", "v1.0.0")
+	s.git("push", "-q", "origin", "HEAD:refs/heads/release/1.0", "HEAD:refs/heads/release/sub/1.0", "HEAD:refs/heads/release/1.10", "HEAD:refs/heads/release/1.2", "v1.0.0")
 	s.commit("a.go", "2")
-	s.git("tag", "v1.1.0-dev.1")
-	if err := s.release("v1.1.0"); err != nil {
+	s.git("tag", "v1.3.0-dev.1")
+	if err := s.release("v1.3.0"); err != nil {
 		t.Fatal(err)
 	}
 	refs := s.refs()
-	for name, want := range map[string]bool{"release/1.0": false, "release/1.1": true, "release/1.2": true, "release/sub/1.0": true} {
+	for name, want := range map[string]bool{"release/1.0": false, "release/1.2": false, "release/1.3": true, "release/1.10": true, "release/sub/1.0": true} {
 		if got := strings.Contains(refs, "refs/heads/"+name); got != want {
 			t.Errorf("%s is there: %t, want %t", name, got, want)
 		}
+	}
+}
+
+func TestReleaseLooksForTestPartsInWhatItShips(t *testing.T) {
+	const part = "\nrequire go.escarcelle.dev/core v1.0.0-dev.3\n"
+	files := []string{"go.mod", root, "a.go", "// tried with go.escarcelle.dev/core v1.0.0-dev.3", "testdata/go.mod", root + part, "sub/go.mod", nested + part, "sub/b.go", "1"}
+	s := newShelf(t)
+	s.commit(files...)
+	s.git("tag", "v1.0.0-dev.1")
+	if err := s.release("v1.0.0"); err != nil {
+		t.Errorf("a library was held up by a part of another module: %v", err)
+	}
+	s = newShelf(t)
+	s.commit(append(files, "Dockerfile", "1")...)
+	s.git("tag", "v1.0.0-dev.1")
+	if err := s.release("v1.0.0"); err == nil || !strings.HasPrefix(err.Error(), "sub/go.mod names a test version") {
+		t.Errorf("an image with a module that needs a test version: %v", err)
 	}
 }
 
