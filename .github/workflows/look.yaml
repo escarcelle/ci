@@ -1,9 +1,9 @@
 # What every night looks at beside the full check. For the published test and stable
 # image: a new build is ordered when it closes a serious hole, and every seventh day
 # of an image when a package in it has changed. What takes long has a day of its own,
-# another one in each repository: the fuzz tests once a week, the links to other pages
-# once a month. A run that was started by hand does all of it. What they find becomes
-# an issue.
+# another one in each repository: the fuzz tests and the search of all commits for
+# passwords once a week, the links to other pages once a month. A run that was started
+# by hand does all of it. What they find becomes an issue.
 name: Look around
 
 on:
@@ -99,6 +99,33 @@ jobs:
           path: ${{ runner.temp }}/found
           if-no-files-found: ignore
           retention-days: 90
+
+  history:
+    needs: days
+    if: needs.days.outputs.week == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: gitleaks
+        uses: $/actions/gitleaks
+      - name: Passwords in old commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITLEAKS: ${{ steps.gitleaks.outputs.bin }}
+        run: |
+          private=$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)
+          code=0
+          "$GITLEAKS" git . --exit-code 7 --log-opts='--full-history --all --diff-merges=first-parent' \
+            --report-format json --report-path "$RUNNER_TEMP/found" || code=$?
+          [ "$code" = 7 ] || exit "$code"
+          # Never what it is, and in a public repository not where either: everybody reads this log.
+          if [ "$private" = true ]; then jq -r '.[] | "\(.RuleID) in \(.File), line \(.StartLine): \(.Fingerprint)"' "$RUNNER_TEMP/found" | sort -u; fi
+          echo "::error title=A password or key in an old commit::$(jq length "$RUNNER_TEMP/found") found. Withdraw each where it was issued, because it stays readable. Then add its fingerprint to .gitleaksignore. If it is no password at all, the fingerprint is enough. This shows them: gitleaks git . --redact -v --log-opts='--full-history --all --diff-merges=first-parent'"
+          exit 1
 
   links:
     needs: days
@@ -205,7 +232,7 @@ jobs:
           [ ! -s why ] || gh workflow run release.yaml -R "$GITHUB_REPOSITORY" --ref "$branch" -f rebuild=true
 
   tell:
-    needs: [days, fuzz, links, image]
+    needs: [days, fuzz, history, links, image]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -271,7 +298,7 @@ jobs:
             | "- \(.key): " as $line
             | if .value.result == "success" then empty
               elif .key == "fuzz" and .value.result == "skipped" and $days.outputs.week == "true" then empty # due, and no fuzz tests
-              elif .value.result != "skipped" or ($days.result != "success" and (.key | IN("fuzz", "links"))) then "\($line)\(.value.result) in \(env.RUN)"
+              elif .value.result != "skipped" or ($days.result != "success" and (.key | IN("fuzz", "history", "links"))) then "\($line)\(.value.result) in \(env.RUN)"
               else $issue[0].body // "" | split("\n")[] | select(startswith($line)) end' <<<"$RESULTS" >"$RUNNER_TEMP/bad"
           if [ ! -s "$RUNNER_TEMP/bad" ]; then
             [ -z "$open" ] || gh issue close "$open" --comment "Good again: $RUN"

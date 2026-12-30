@@ -26,7 +26,7 @@
     {
       "customType": "regex",
       "description": "A version in a workflow or a Dockerfile, below a comment that names it: # renovate: datasource=... depName=...",
-      "managerFilePatterns": ["/^\\.github/workflows/.+\\.yaml$/", "/(^|/)Dockerfile$/"],
+      "managerFilePatterns": ["/^\\.github/workflows/.+\\.yaml$/", "/^actions/.+/action\\.yml$/", "/(^|/)Dockerfile$/"],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>docker|npm|golang-version|github-releases|github-tags) depName=(?<depName>\\S+)( versioning=(?<versioning>\\S+))?\\s+(ARG )?[A-Z0-9_]+[:=] ?\"?([^\\s:\"]+:)?(?<currentValue>v?[0-9][^\\s@\"]*)(@(?<currentDigest>sha256:[0-9a-f]{64}))?"
       ]
@@ -34,7 +34,7 @@
     {
       "customType": "regex",
       "description": "The same for a file of a GitHub release, with its checksum in the line below the version. Renovate moves both.",
-      "managerFilePatterns": ["/^\\.github/workflows/.+\\.yaml$/", "/(^|/)Dockerfile$/"],
+      "managerFilePatterns": ["/^\\.github/workflows/.+\\.yaml$/", "/^actions/.+/action\\.yml$/", "/(^|/)Dockerfile$/"],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>github-release-attachments) depName=(?<depName>\\S+)\\s+(ARG )?[A-Z0-9_]+[:=] ?(?<currentValue>v?[0-9]\\S*)\\s+(ARG )?[A-Z0-9_]+[:=] ?(?<currentDigest>[0-9a-f]{64})"
       ]
