@@ -7,6 +7,10 @@ export default {
     "html-validate:a11y",
   ],
   rules: {
+    // As Prettier writes them.
+    "attr-quotes": ["error", { style: "auto" }],
+    "doctype-style": ["error", { style: "lowercase" }],
+    "void-style": ["error", { style: "selfclosing" }],
     "no-inline-style": "error",
     "no-trailing-whitespace": "error",
     "no-style-tag": "error",

@@ -68,7 +68,11 @@ test("ESLint knows the types, is looser with tests and leaves generated files ou
   });
 });
 
-const ui = { "package.json": '{"dependencies": {"@escarcelle/ui": "1"}}', "src/a.ts": "debugger;" };
+const ui = {
+  "package.json": '{"dependencies": {"@escarcelle/ui": "1"}}',
+  "src/a.ts": "debugger;",
+  "src/b.mts": "debugger;",
+};
 
 test("a package that uses ui gets ui's rules", (t) => {
   const found = eslint(t, {
@@ -79,7 +83,10 @@ test("a package that uses ui gets ui's rules", (t) => {
       const plugin = { rules: { colour: rule } };
       export default { configs: { recommended: { plugins: { ui: plugin }, rules: { "ui/colour": "error" } } } };`,
   });
-  assert.deepEqual(found, { "src/a.ts": ["ui/colour", "no-debugger"] });
+  assert.deepEqual(found, {
+    "src/a.ts": ["ui/colour", "no-debugger"],
+    "src/b.mts": ["ui/colour", "no-debugger"],
+  });
 });
 
 test("ESLint does not go on without the rules of a ui that is not installed", (t) => {
@@ -131,18 +138,29 @@ test("Stylelint knows the variables of the package's other stylesheets", (t) => 
   assert.doesNotMatch(output, /--ink/);
 });
 
-test("html-validate takes the settings", (t) => {
-  const { output } = run(
-    t,
-    {
-      ".htmlvalidate.json": JSON.stringify({
-        extends: [fileURLToPath(import.meta.resolve("@escarcelle/lint-config/html-validate"))],
-      }),
-      "a.html": `<!doctype html>\n<html lang="en"><head><title>A</title></head><body><p style="color: red">x</p></body></html>\n`,
-    },
-    ["html-validate", "a.html"],
+test("html-validate accepts what Prettier writes", (t) => {
+  const page = `<!DOCTYPE html><html lang="en"><head><title>A page</title></head><body>
+    <h1>A page</h1><p style="color: red">Text<br>and <img src="a.png" alt='A "b"'></p></body></html>`;
+  const settings = {
+    ".htmlvalidate.json": JSON.stringify({
+      extends: [fileURLToPath(import.meta.resolve("@escarcelle/lint-config/html-validate"))],
+    }),
+    "package.json": '{"prettier": "@escarcelle/lint-config/prettier"}',
+  };
+  const { stdout } = run(t, { ...settings, "a.html": page }, ["prettier", "a.html"]);
+  assert.match(stdout, /<br \/>/);
+  const { output } = run(t, { ...settings, "a.html": stdout }, [
+    "html-validate",
+    "-f",
+    "json",
+    "a.html",
+  ]);
+  /** @type {{ messages: { ruleId: string }[] }[]} */
+  const results = JSON.parse(output);
+  assert.deepEqual(
+    results.flatMap((r) => r.messages.map((m) => m.ruleId)),
+    ["no-inline-style"],
   );
-  assert.match(output, /no-inline-style/);
 });
 
 test("the published package holds every file its exports name", () => {

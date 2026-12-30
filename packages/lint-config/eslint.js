@@ -134,5 +134,5 @@ async function design(dir) {
       await import(pathToFileURL(own.resolve(`${UI}/eslint`)).href)
     );
   const { ...recommended } = plugin.configs.recommended; // fails when ui brings none
-  return [{ ...recommended, name: "escarcelle/ui-recommended", files: ["**/*.{ts,mts,cts}"] }];
+  return [{ ...recommended, name: "escarcelle/ui-recommended", files: ["**/*.{ts,tsx,mts,cts}"] }];
 }
