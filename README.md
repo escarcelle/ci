@@ -11,9 +11,9 @@ Every pull request runs only the parts it touches. A change to a workflow, and t
 | Part | Checks |
 | --- | --- |
 | Every repository | actionlint, zizmor, and gitleaks over each commit of a request |
-| Each Go module | `go mod tidy`, tests with the race detector, golangci-lint, govulncheck |
+| Each Go module | `go mod tidy`, tests with the race detector, golangci-lint, govulncheck, and the licences of what it uses. In a repository that is not under the GPL itself, one like the GPL stops the request. An exception is its name, such as `LGPL-3.0-only`, in a file `.trivyignore` of the module, below a comment that says why |
 | Shell scripts | shellcheck, shfmt, and `tests/shell/run.sh` where there is one |
-| `Dockerfile` | hadolint, a build, and the repository's own tests of the image |
+| `Dockerfile` | hadolint, a build, the repository's own tests of the image, and a search for passwords in it. A serious hole that the request brings into the image is a warning |
 | `alerts/` | promtool with its tests, lokitool |
 | Markdown, with every change | markdownlint, and lychee for the links inside the repository |
 
@@ -55,7 +55,7 @@ The branch `main` points to the newest stable version of the repository, so that
 
 The release page of a stable version lists every Go module and Linux package whose version changed, with the old and the new one. It also holds the repository's dashboards, alert rules and API document.
 
-Once a day the published images are scanned. If a new build closes a hole, it is made and published in the same way. When that run or the full check of the night fails, an issue in the repository says so, and closes itself after a good night.
+Once a day the published images are scanned. If a new build closes a serious hole, it is made and published in the same way. Every seventh day of an image a new build is also made when a package in it has changed. When that run or the full check of the night fails, an issue in the repository says so, and closes itself after a good night.
 
 ### Numbers
 
@@ -73,7 +73,7 @@ git checkout v1.2.0-dev.7
 "$HOME/citool" release -notes ../notes.md v1.2.0
 ```
 
-`notes.md` says in plain words what changes for people who use it. The command first checks the commit: its test version, its checks, where its image comes from, that it uses no test version of our own parts, and where the module's address leads. Only then it makes the branch `release/1.2` and the tag, and removes the branch of the version before, which gets no more patches.
+`notes.md` says in plain words what changes for people who use it. The command first checks the commit: its test version, its checks, where its image comes from, that the last night was good for the test image, that it uses no test version of our own parts, and where the module's address leads. Only then it makes the branch `release/1.2` and the tag, and removes the branch of the version before, which gets no more patches.
 
 ### If a run broke off
 

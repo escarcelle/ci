@@ -85,8 +85,7 @@ jobs:
           go-version-file: ${{ matrix.module }}/go.mod
           cache-dependency-path: ${{ matrix.module }}/go.sum
       - run: go mod tidy -diff
-      # SQLite is C translated into Go: watching each step in it takes minutes and finds nothing of ours.
-      - run: go test -race '-gcflags=modernc.org/sqlite/lib=-race=false' ./...
+      - run: go test -race ./...
       - name: Lint (golangci-lint)
         if: ${{ !cancelled() }}
         env:
@@ -105,6 +104,15 @@ jobs:
           GOFLAGS: ""
           GOTOOLCHAIN: auto # it may need a newer Go than the module names
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
+      - if: ${{ !cancelled() }}
+        uses: $/actions/scan
+      # A repository that is under the GPL itself may use such code.
+      - name: Licences that would bind this code (GPL and the like)
+        if: ${{ !cancelled() }}
+        run: |
+          ! grep -qE 'GNU (AFFERO )?GENERAL PUBLIC LICENSE' "$GITHUB_WORKSPACE/LICENSE" || exit 0
+          docker run --rm -w /module -v "$PWD:/module:ro" -v "$(go env GOMODCACHE):/root/go/pkg/mod:ro" "$TRIVY" \
+            fs --quiet --scanners license --severity HIGH,CRITICAL --exit-code 1 .
 
   shell:
     needs: plan
@@ -203,6 +211,31 @@ jobs:
         uses: $/actions/try-image
         with:
           image: candidate
+      - id: scan
+        if: ${{ !cancelled() }}
+        uses: $/actions/scan
+      - name: Passwords in the image
+        if: ${{ !cancelled() }}
+        env:
+          FUNCTIONS: ${{ steps.scan.outputs.functions }}
+        run: |
+          # shellcheck source=/dev/null
+          . "$FUNCTIONS"
+          trivy --scanners secret --exit-code 1 candidate
+      # Only told, because the update that brings a hole may close a worse one.
+      - name: Serious holes that the test image of now does not have
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          FUNCTIONS: ${{ steps.scan.outputs.functions }}
+          IMAGE: ghcr.io/${{ github.repository }}:dev
+        run: |
+          # shellcheck source=/dev/null
+          . "$FUNCTIONS"
+          holes candidate | tee "$RUNNER_TEMP/then"
+          docker pull -q "$IMAGE" || { echo 'there is no test image to compare with'; exit 0; }
+          holes "$IMAGE" >"$RUNNER_TEMP/now"
+          LC_ALL=C comm -13 "$RUNNER_TEMP/now" "$RUNNER_TEMP/then" | sed 's/^/::warning title=This change brings a hole into the image::/'
 
   # A part that plan left out is fine; anything else that did not succeed is not.
   validate:
