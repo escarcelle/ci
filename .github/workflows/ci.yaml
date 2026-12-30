@@ -50,8 +50,29 @@ jobs:
             sed 's/^/- /' "$RUNNER_TEMP/up-to"
           } | gh issue create --title "$TITLE" --body-file -
 
+  # GitHub switches the timed runs of a public repository off when nobody has changed it
+  # for 60 days. Then nothing looks for holes there any more, and nothing says so.
+  switched-off:
+    if: github.ref_name == 'dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          cd "$RUNNER_TEMP"
+          gh api --paginate "orgs/$OWNER/repos?type=public&per_page=100" --jq '.[] | select(.archived | not) | .full_name' >repositories
+          [ -s repositories ]
+          while read -r repository; do
+            gh api --paginate "repos/$repository/actions/workflows?per_page=100" --jq '.workflows[] | select(.state == "disabled_inactivity") | .html_url'
+          done <repositories >off
+          echo "$(wc -l <repositories) repositories, $(wc -l <off) workflows switched off"
+          [ ! -s off ] || { echo '::error::Switch these on again, with the button on their page:'; cat off; exit 1; }
+
   look:
-    needs: [ci, changes]
+    needs: [ci, changes, switched-off]
     if: ${{ !cancelled() && github.ref_name == 'dev' }}
     permissions:
       actions: write
@@ -61,5 +82,5 @@ jobs:
     uses: $/.github/workflows/look.yaml
     with:
       checks: >-
-        ${{ needs.changes.result == 'success' && needs.ci.result
-        || format('{0}, the list of changes elsewhere: {1}', needs.ci.result, needs.changes.result) }}
+        ${{ needs.changes.result == 'success' && needs.switched-off.result == 'success' && needs.ci.result
+        || format('{0}, the list of changes elsewhere: {1}, the search for timed runs that GitHub switched off: {2}', needs.ci.result, needs.changes.result, needs.switched-off.result) }}
