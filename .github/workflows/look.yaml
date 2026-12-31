@@ -165,9 +165,14 @@ jobs:
           case $code in
             0) [ -z "$open" ] || gh issue close "$open" --comment "Every link works: $RUN" ;;
             2)
-              { sed -n '/^### /,$p' "$RUNNER_TEMP/out/links.md"; printf '\nFound by %s. This closes by itself when the next look finds none. That is in a month, or when somebody starts the workflow CI by hand.\n' "$RUN"; } >"$RUNNER_TEMP/body.md"
+              {
+                printf 'These links to other pages lead nowhere. Give each its new address, or take it out.\n\n'
+                sed -n '/^### /,$p' "$RUNNER_TEMP/out/links.md"
+                # shellcheck disable=SC2016 # Markdown
+                printf '\n`curl -sSL -o /dev/null -w "%%{http_code}\\n" "<address>"` shows what a page answers. Found by %s. This closes by itself when the next look finds none. That is in a month, or when somebody starts the workflow CI by hand.\n' "$RUN"
+              } >"$RUNNER_TEMP/body.md"
               if [ -n "$open" ]; then gh issue edit "$open" --body-file "$RUNNER_TEMP/body.md"
-              else gh issue create --title "$TITLE" --assignee cplieger --body-file "$RUNNER_TEMP/body.md"; fi
+              else bash "$CONFIGS/open.sh" "$TITLE" "$RUNNER_TEMP/body.md"; fi
               ;;
             *) exit "$code" ;;
           esac
@@ -538,8 +543,12 @@ jobs:
           pattern: fuzz-*
           merge-multiple: true
           path: ${{ runner.temp }}/found
+      - id: citool
+        uses: $/actions/citool
       # One issue for each fuzz test, until its input is one of the tests.
       - name: Inputs that the fuzz tests found
+        env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
         run: |
           touch "$RUNNER_TEMP/open"
           # shellcheck disable=SC2016 # the marks are Markdown
@@ -564,7 +573,7 @@ jobs:
             } >"$RUNNER_TEMP/body.md"
             number=$(awk -v title="$title" '{ n = $1; sub(/^[0-9]+ /, "") } $0 == title { print n; exit }' "$RUNNER_TEMP/open")
             if [ -n "$number" ]; then gh issue comment "$number" --body-file "$RUNNER_TEMP/body.md"
-            else gh issue create --title "$title" --assignee cplieger --body-file "$RUNNER_TEMP/body.md"; fi
+            else bash "$CONFIGS/open.sh" "$title" "$RUNNER_TEMP/body.md"; fi
           done
       # What failed stays in the issue until it ran again and was good, also when it
       # is not due every night.
@@ -591,7 +600,7 @@ jobs:
             [ -z "$open" ] || gh issue close "$open" --comment "Good again: $RUN"
             exit 0
           fi
-          { cat "$RUNNER_TEMP/bad"; printf '\nThis closes by itself once each of these was good again. Not each is due every night. Start the workflow CI by hand to try all of them now.\n'; } >"$RUNNER_TEMP/body.md"
+          { cat "$RUNNER_TEMP/bad"; printf '\nThe log of a run names what failed and why. This closes by itself once each of these was good again. Not each is due every night. Start the workflow CI by hand to try all of them now.\n'; } >"$RUNNER_TEMP/body.md"
           if [ -z "$open" ]; then
             gh issue create --title "$TITLE" --assignee cplieger --body-file "$RUNNER_TEMP/body.md"
             exit 0

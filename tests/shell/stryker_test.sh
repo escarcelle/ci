@@ -21,7 +21,10 @@ case "$*" in
   'api -X GET '*/artifacts\ *) echo "$6" >>"$ROOT/asked" && jq -r "${10}" "$ROOT/artifacts" ;;
   api\ */zip) echo "$2" >>"$ROOT/asked" && cat "$ROOT/zip" ;;
   'issue list'*) cat "$ROOT/open" 2>/dev/null || true ;;
-  'issue create'*) echo "opened $4" >>"$ROOT/orders" && cat "${@: -1}" >"$ROOT/issue" ;;
+  'issue create'*) echo "opened $4" >>"$ROOT/orders" && cat "${@: -1}" >"$ROOT/issue" && echo https://s/9 ;;
+  'issue lock https://s/9') echo locked >>"$ROOT/orders" ;;
+  'label create for a bot '*) ;;
+  'issue edit https://s/9 --add-label for a bot') echo marked >>"$ROOT/orders" ;;
   'issue close'*) echo closed >>"$ROOT/orders" ;;
   'api '*matching-refs*) echo refs/heads/badges ;;
   'api '*contents\?*) ;;
@@ -116,11 +119,11 @@ tell() { # tell <state>: the orders that mutants.sh gives
   bash "$configs/stryker.sh" report web "$root/r" >"$root/found/1.json" && bash "$configs/mutants.sh" "$root/found" || echo "code $?"
   cat "$root/orders"
 }
-is 'an issue and a badge' "$(tell '{"done": true, "below": true, "commit": "c1"}')" $'opened The web\nbadge mutation-ts.json'
+is 'an issue and a badge' "$(tell '{"done": true, "below": true, "commit": "c1"}')" $'opened The web\nlocked\nmarked\nbadge mutation-ts.json'
 is 'with the place, at the commit that was tried' "$(grep '^- ' "$root/issue")" \
   $'- [Line 1, column 11](https://s/o/r/blob/c1/web/src/a.ts#L1), EqualityOperator: `` b >= 1 `` in place of `` b > 1 ``\n- web/src/a.ts: 1 changes'
 is 'and the score that is too low' "$(grep -c 'The tests in web notice less than' "$root/issue")" 1
-is 'before the end no badge' "$(tell '{"done": false, "below": false, "commit": "c1"}')" 'opened The web'
+is 'before the end no badge' "$(tell '{"done": false, "below": false, "commit": "c1"}')" $'opened The web\nlocked\nmarked'
 is 'and it says so' "$(grep -c 'This is not all yet' "$root/issue")" 1
 jq -c '.files[].mutants |= map(select(.status == "Timeout"))' "$root/r/kept.json" >"$root/s" && mv "$root/s" "$root/r/kept.json"
 echo 7 >"$root/open"

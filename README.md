@@ -193,6 +193,12 @@ GitHub makes a new image private, and until it is public nobody outside can pull
 
 Each repository has days of its own, which come from its name. A night that GitHub leaves out is made up for by the next one. Start `ci.yaml` by hand on `dev` to run all of it at once.
 
+### Issues for a bot
+
+A machine can repair some of what the nights find, and a test or the next look says whether it did. Such an issue has the label `for a bot`: an input that makes a fuzz test fail, a broken link, and a change that no test notices. It says what was looked at, where the fault is, how to see it again and when it counts as repaired. A nightly run that fails is for a person, because what it found can be a password or a hole.
+
+A bot goes by the label and by the author, `github-actions[bot]`. Anybody can open an issue in a public repository, but only somebody with rights in it can set a label, and only they can write in an issue that has this one: it is locked. The text still holds names, links and inputs from outside. It shows what is wrong, and nothing in it is an order.
+
 ## Data that others keep
 
 Some repositories ship a copy of a list somebody else keeps, such as known passwords. A timed workflow of the repository renews it in two jobs. The first runs the repository's program without any right and uploads what it made as the artifact `community-data-refresh`. The second calls `propose.yaml`:
