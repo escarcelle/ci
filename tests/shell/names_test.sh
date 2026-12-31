@@ -22,6 +22,7 @@ is 'npm' '@cplieger/sse @cplieger/reactive @escarcelle/web' '@escarcelle/web is 
 is 'a module below another' 'github.com/cplieger/animap/mapread go.escarcelle.dev/animap/mapread' 'go.escarcelle.dev/animap/mapread is in it as github.com/cplieger/animap/mapread too'
 is 'a part of core' 'github.com/cplieger/go/envx/v3 github.com/cplieger/go/masked go.escarcelle.dev/core' 'go.escarcelle.dev/core is in it as github.com/cplieger/go/envx/v3 github.com/cplieger/go/masked too'
 is 'one that went into two' 'github.com/cplieger/go/callgate go.escarcelle.dev/web' 'go.escarcelle.dev/web is in it as github.com/cplieger/go/callgate too'
+is 'and its other part' 'github.com/cplieger/go/callgate go.escarcelle.dev/outbound' 'go.escarcelle.dev/outbound is in it as github.com/cplieger/go/callgate too'
 is 'the terminals' '@cplieger/web-terminal-engine @escarcelle/senechal-engine' '@escarcelle/senechal-engine is in it as @cplieger/web-terminal-engine too'
 is 'the terminals in Go' 'github.com/cplieger/web-terminal-engine/v6 go.escarcelle.dev/senechal/engine' 'go.escarcelle.dev/senechal/engine is in it as github.com/cplieger/web-terminal-engine/v6 too'
 is 'nothing' '' ''

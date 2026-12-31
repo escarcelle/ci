@@ -278,14 +278,16 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for file in .github/workflows/*; do
-            name=$(basename "$file")
-            if [ "$name" = ci.yaml ] || ! grep -Eq '^ +schedule:' "$file"; then continue; fi
+          gh workflow list --limit 1000 --json path --jq '.[].path' >"$RUNNER_TEMP/active"
+          while read -r file; do
+            if [ ! -f "$file" ] || [ "$file" = .github/workflows/ci.yaml ] || ! grep -Eq '^ +schedule:' "$file"; then continue; fi
             # Started by hand counts as well, so that a repair shows at once.
-            gh run list --workflow "$name" --branch "$GITHUB_REF_NAME" --status completed --limit 100 --json event,conclusion,url,createdAt \
-              --jq "[.[] | select(.event | IN(\"schedule\", \"workflow_dispatch\"))] | max_by(.createdAt) // empty | select(.conclusion != \"success\") | \"$name: \(.url)\"" >>"$RUNNER_TEMP/failed"
-          done
-          [ ! -s "$RUNNER_TEMP/failed" ] || { echo '::error::The newest run of these timed workflows was not good. Repair it, or start it by hand:'; cat "$RUNNER_TEMP/failed"; exit 1; }
+            for event in schedule workflow_dispatch; do
+              gh run list --workflow "${file##*/}" --event "$event" --branch "$GITHUB_REF_NAME" --status completed --limit 1 --json conclusion,url,createdAt --jq '.[]'
+            done >"$RUNNER_TEMP/newest"
+            jq -rs --arg name "${file##*/}" 'max_by(.createdAt) // empty | select(.conclusion != "success") | "\($name): \(.url)"' "$RUNNER_TEMP/newest" >>"$RUNNER_TEMP/failed"
+          done <"$RUNNER_TEMP/active"
+          [ ! -s "$RUNNER_TEMP/failed" ] || { echo '::error::The newest run of these timed workflows was not good. Repair it, start it by hand, or switch the workflow off:'; cat "$RUNNER_TEMP/failed"; exit 1; }
 
   image:
     strategy:
