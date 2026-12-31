@@ -50,43 +50,28 @@ jobs:
             sed 's/^/- /' "$RUNNER_TEMP/up-to"
           } | gh issue create --title "$TITLE" --body-file -
 
-  # What a repository cannot tell by itself: that its nights no longer run, because GitHub
-  # switched them off after 60 days without a change or for another reason, and that
-  # nobody can fetch its image without a sign-in.
+  # What a repository cannot tell by itself, because each of its reports hangs on its own
+  # nights, or because nobody looks at it.
   repositories:
     if: github.ref_name == 'dev'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          cd "$RUNNER_TEMP"
-          gh api --paginate "orgs/$OWNER/repos?type=public&per_page=100" --jq '.[] | select(.archived | not) | .full_name' >repositories
-          [ -s repositories ]
-          there() { # <path at GitHub's API>: is there such a thing? Another answer than yes or no ends the run
-            gh api --silent "$1" 2>why || { grep -q 'HTTP 404' why || { cat why >&2; exit 1; }; return 1; }
-          }
-          while read -r repository; do
-            gh api --paginate "repos/$repository/actions/workflows?per_page=100" --jq '.workflows[]' >workflows
-            jq -r 'select(.state == "disabled_inactivity") | "\(.html_url) is switched off. The button on that page switches it on again."' workflows
-            if there "repos/$repository/contents/.github/workflows/ci.yaml"; then
-              # A run that GitHub refused to start is in the list too.
-              night=$(gh api "repos/$repository/actions/workflows/ci.yaml/runs?event=schedule&per_page=20" --jq '[.workflow_runs[] | select(.conclusion != "startup_failure")][0].created_at // empty')
-              [ -n "$night" ] || night=$(gh api "repos/$repository/commits?path=.github/workflows/ci.yaml&per_page=1" --jq '.[0].commit.committer.date')
-              [ $(($(date +%s) - $(date -d "$night" +%s))) -lt $((60 * 3600)) ] \
-                || echo "https://github.com/$repository/actions/workflows/ci.yaml has not run by itself for 60 hours. Read what GitHub says on that page."
-            fi
-            if there "repos/$repository/contents/Dockerfile" && [ "$(gh api "repos/$repository/git/matching-refs/tags/v" --jq length)" != 0 ]; then
-              token=$(curl -sS --retry 5 "https://ghcr.io/token?scope=repository:$repository:pull" | jq -r '.token // ""')
-              code=$(curl -sS --retry 5 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" -H 'Accept: application/vnd.oci.image.index.v1+json' "https://ghcr.io/v2/$repository/manifests/dev")
-              [ "$code" = 200 ] || echo "ghcr.io/$repository:dev cannot be fetched without a sign-in ($code). Either there is none yet, or it is private, as each new one is until somebody makes it public: https://github.com/orgs/$OWNER/packages/container/${repository#*/}/settings"
-            fi
-          done <repositories >wrong
-          echo "looked at $(wc -l <repositories) repositories"
-          [ ! -s wrong ] || { echo '::error::These need a hand:'; cat wrong; exit 1; }
+          settings/look.sh "$OWNER" | tee "$RUNNER_TEMP/found"
+          configs/issue.sh 'Repositories that need a hand' "$RUNNER_TEMP/found" 'Each line says what to do.'
 
   look:
     needs: [ci, changes, repositories]
