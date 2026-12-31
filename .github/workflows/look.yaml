@@ -264,6 +264,29 @@ jobs:
             | max_by(.createdAt) | select(.status == "completed" and .conclusion != "success") | "\(.headBranch): \(.url)"' "$RUNNER_TEMP/runs")
           [ -z "$failed" ] || { echo '::error::These publications failed. Repair what the run names, or start its failed jobs again. When a newer version took its place, delete the run:'; echo "$failed"; exit 1; }
 
+  # A repository may have timed workflows of its own. Nobody looks at them.
+  timed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for file in .github/workflows/*; do
+            name=$(basename "$file")
+            if [ "$name" = ci.yaml ] || ! grep -Eq '^ +schedule:' "$file"; then continue; fi
+            # Started by hand counts as well, so that a repair shows at once.
+            gh run list --workflow "$name" --branch "$GITHUB_REF_NAME" --status completed --limit 100 --json event,conclusion,url,createdAt \
+              --jq "[.[] | select(.event | IN(\"schedule\", \"workflow_dispatch\"))] | max_by(.createdAt) // empty | select(.conclusion != \"success\") | \"$name: \(.url)\"" >>"$RUNNER_TEMP/failed"
+          done
+          [ ! -s "$RUNNER_TEMP/failed" ] || { echo '::error::The newest run of these timed workflows was not good. Repair it, or start it by hand:'; cat "$RUNNER_TEMP/failed"; exit 1; }
+
   image:
     strategy:
       fail-fast: false
@@ -329,7 +352,7 @@ jobs:
           [ ! -s why ] || gh workflow run release.yaml -R "$GITHUB_REPOSITORY" --ref "$branch" -f rebuild=true
 
   tell:
-    needs: [days, fuzz, history, links, mutants, score, published, image]
+    needs: [days, fuzz, history, links, mutants, score, published, timed, image]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
