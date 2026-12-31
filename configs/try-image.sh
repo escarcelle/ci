@@ -90,7 +90,11 @@ version() {
 
 clean() {
   local code=$?
-  [ "$code" -eq 0 ] || docker logs "$SMOKE_CONTAINER" 2>&1 | tail -40 >&2 || true
+  if [ "$code" -ne 0 ]; then
+    docker logs "$SMOKE_CONTAINER" 2>&1 | tail -40 >&2 || true
+    # What the health check itself said. An image without a shell often logs nothing of it.
+    docker inspect --format '{{if .State.Health}}{{range .State.Health.Log}}health check, exit code {{.ExitCode}}: {{.Output}}{{println}}{{end}}{{end}}' "$SMOKE_CONTAINER" >&2 2>/dev/null || true
+  fi
   docker rm -f "$SMOKE_CONTAINER" >/dev/null 2>&1 || true
   smoke_cleanup || true
   rm -rf "$tmp"
@@ -105,6 +109,8 @@ smoke() {
   trap 'exit 143' TERM HUP
   trap clean EXIT
   SMOKE_CONTAINER=smoke-$$
+  # shellcheck disable=SC2034 # for smoke_verify, which may start the image a second time
+  IMG=$image
   # shellcheck source=/dev/null
   . "$SMOKE_DIR/image-smoke.conf"
   # shellcheck disable=SC2086 # several words, none with a space in it
