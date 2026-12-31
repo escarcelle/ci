@@ -102,7 +102,7 @@ func (r *repo) testVersion(p part, start string, rebuild bool) (t tag, made bool
 	}
 	begun := made && start == fmt.Sprintf("%d.0.0", t.v[0]) && t.v == [3]int{t.v[0], 0, 0}
 	if changed || rebuild && p.Image || start != "" && !begun {
-		t, err = nextTag(r.tags, p, start)
+		t, err = r.nextTag(p, start)
 		return t, false, err
 	}
 	return t, made, nil
@@ -110,8 +110,7 @@ func (r *repo) testVersion(p part, start string, rebuild bool) (t tag, made bool
 
 // here are the versions HEAD carries.
 func (r *repo) here() ([]tag, error) {
-	names, err := r.git("tag", "--points-at", "HEAD")
-	return parseTags(names), err
+	return r.versions("--points-at", "HEAD")
 }
 
 // ofTag is the stable version somebody made by hand. X.Y.0 takes the image that
@@ -191,11 +190,11 @@ func patch(r *repo, name string, rebuild bool) (versions, error) {
 // nextPatch is the patch HEAD brings of p on the line of t, whether it is made
 // already, and the zero tag when there is none.
 func (r *repo) nextPatch(p part, t tag, anew bool) (n tag, made bool, err error) {
-	names, err := r.git("tag", "--list")
+	tags, err := r.versions()
 	if err != nil {
 		return n, false, err
 	}
-	last, ok := newest(parseTags(names), t.prefix, func(o tag) bool { return o.dev == 0 })
+	last, ok := newest(tags, t.prefix, func(o tag) bool { return o.dev == 0 })
 	if !ok || last.v[0] != t.v[0] || last.v[1] != t.v[1] {
 		return n, false, nil // not out yet, or over
 	}
@@ -205,7 +204,7 @@ func (r *repo) nextPatch(p part, t tag, anew bool) (n tag, made bool, err error)
 	}
 	if len(files) > 0 || anew {
 		last.v[2]++
-		return last, false, nil
+		return last, false, r.inTheWay(last)
 	}
 	here, err := r.here()
 	if err != nil || last.v[2] == 0 || !slices.Contains(here, last) {
@@ -221,11 +220,10 @@ func notDependency(f string) bool {
 // place fills in what stands before the version t of p, and which names t takes over:
 // vX.Y, vX and latest belong to the highest version each of them can mean.
 func (v *versions) place(r *repo, p part, t tag) error {
-	names, err := r.git("tag", "--list")
+	all, err := r.versions()
 	if err != nil {
 		return err
 	}
-	all := parseTags(names)
 	stable := func(o tag) bool { return o.dev == 0 }
 	if before, ok := newest(all, t.prefix, func(o tag) bool { return stable(o) && compare(o, t) < 0 }); ok {
 		v.previous = before.String()
@@ -253,6 +251,25 @@ func (v *versions) place(r *repo, p part, t tag) error {
 		v.names = append(v.names, "latest")
 	}
 	return nil
+}
+
+// latest says whether the stable version name is the highest there is, whatever branch it
+// came from and whatever came after it.
+func latest(r *repo, name string, out io.Writer) error {
+	t, ok := parseTag(name)
+	if !ok || t.dev > 0 {
+		return fmt.Errorf("%q is no stable version", name)
+	}
+	p, err := r.part(t.prefix)
+	if err != nil {
+		return err
+	}
+	var v versions
+	if placeErr := v.place(r, p, t); placeErr != nil {
+		return placeErr
+	}
+	_, err = fmt.Fprintln(out, v.latest)
+	return err
 }
 
 func (r *repo) part(prefix string) (part, error) {

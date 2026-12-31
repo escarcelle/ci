@@ -48,6 +48,30 @@ func (h history) refused(what string, args ...string) {
 	}
 }
 
+func TestLatestIsAskedOfTheVersionItself(t *testing.T) {
+	h := newHistory(t)
+	h.commit("go.mod", root, "a.go", "1")
+	h.git("tag", "v1.2.0")
+	h.git("checkout", "-q", "-b", "release/1.2")
+	h.commit("go.mod", root+"\n// newer\n")
+	h.git("tag", "v1.2.1")
+	h.want("true\n", "latest", "v1.2.1")
+	h.commit("go.mod", root+"\n// newer still\n")
+	h.git("tag", "v1.2.2")
+	h.git("checkout", "-q", "v1.2.1") // where its run is started again
+	h.want("false\n", "latest", "v1.2.1")
+	h.want("true\n", "latest", "v1.2.2")
+
+	h.git("checkout", "-q", "dev")
+	h.commit("a.go", "2")
+	h.git("tag", "v1.3.0")
+	h.git("branch", "-D", "release/1.2")
+	h.git("checkout", "-q", "v1.2.2")
+	h.want("false\n", "latest", "v1.2.2")
+	h.refused("a test version", "latest", "v1.3.0-dev.1")
+	h.refused("a folder without versions", "latest", "sub/v1.0.0")
+}
+
 func TestNumberTakesNoOtherRef(t *testing.T) {
 	h := newHistory(t)
 	h.commit("go.mod", root, "a.go", "1")
