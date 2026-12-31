@@ -376,6 +376,7 @@ jobs:
           name: image-${{ matrix.name }}-${{ runner.arch == 'X64' && 'amd64' || 'arm64' }}
           path: ${{ runner.temp }}/found
           if-no-files-found: ignore
+          overwrite: true
           retention-days: 7
 
   # One new build is for both kinds of machine, whichever of them wants it.
