@@ -12,9 +12,9 @@ set -euo pipefail
 fetch() {
   local name id
   name=stryker-${1//\//+}
-  # A request from a fork can leave a file under any name. Only what ran on dev counts.
+  # A request from a fork can leave a file under any name. Only what ran here, on this branch, counts.
   id=$(gh api "repos/{owner}/{repo}/actions/artifacts?name=$name&per_page=100" --jq '[.artifacts[]
-    | select((.expired | not) and .workflow_run.head_branch == "dev" and .workflow_run.head_repository_id == .workflow_run.repository_id)]
+    | select((.expired | not) and .workflow_run.head_branch == env.GITHUB_REF_NAME and .workflow_run.head_repository_id == .workflow_run.repository_id)]
     | max_by(.created_at).id // empty')
   [ -n "$id" ] || return 0
   mkdir -p "$2"

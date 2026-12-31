@@ -38,7 +38,7 @@ mkdir -p reports/mutation && cp "$kept" reports/mutation/mutation.json
 exit "${SCORE:-0}"
 STUB
 chmod +x "$root/bin/gh" "$root/bin/node"
-export PATH=$root/bin:$PATH ROOT=$root
+export PATH=$root/bin:$PATH ROOT=$root GITHUB_REF_NAME=dev
 kept=$root/kept
 
 mkdir "$root/package" && cd "$root/package" || exit 1
@@ -64,7 +64,7 @@ cat >"$root/artifacts" <<'JSON'
 JSON
 python3 -I -c 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1], "w"); z.writestr("state", "3 more\n"); z.writestr("kept.json", "{}")' "$root/zip"
 bash "$configs/stryker.sh" fetch sse/web "$root/fetched"
-is 'the newest results of dev, and none of a fork' "$(cat "$root/asked")" $'repos/{owner}/{repo}/actions/artifacts?name=stryker-sse+web&per_page=100\nrepos/{owner}/{repo}/actions/artifacts/2/zip'
+is 'the newest results of this branch, and none of a fork' "$(cat "$root/asked")" $'repos/{owner}/{repo}/actions/artifacts?name=stryker-sse+web&per_page=100\nrepos/{owner}/{repo}/actions/artifacts/2/zip'
 is 'they lie where they were asked for' "$(cat "$root/fetched/state") $(ls "$root/fetched")" $'3 more kept.json\nstate'
 echo '{"artifacts": []}' >"$root/artifacts"
 bash "$configs/stryker.sh" fetch . "$root/none"
