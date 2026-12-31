@@ -629,7 +629,7 @@ jobs:
         # The same Docker on both. A test version is tried on both before it comes out.
         runner: ${{ fromJSON(needs.plan.outputs.whole == 'true' && '["ubuntu-26.04", "ubuntu-26.04-arm"]' || '["ubuntu-26.04"]') }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 75 # several images, and the tests that start them
     env:
       # The version that docker/github-builder names, which publishes the image.
       # renovate: datasource=docker depName=moby/buildkit
@@ -641,7 +641,13 @@ jobs:
       - env:
           # renovate: datasource=docker depName=hadolint/hadolint
           HADOLINT: hadolint/hadolint:v2.20.0-alpine@sha256:dd1bdb0186e7a2afea2a32f3fbb06b7ae401bd498e7f115fd5c820ab0e6bb519
-        run: docker run --rm -i "$HADOLINT" hadolint --ignore DL3018 --ignore DL3066 - <Dockerfile
+        run: |
+          failed=
+          for file in Dockerfile images/*/Dockerfile; do
+            [ -f "$file" ] || continue
+            docker run --rm -i "$HADOLINT" hadolint --ignore DL3018 --ignore DL3066 - <"$file" || failed="$failed $file"
+          done
+          [ -z "$failed" ] || { echo "::error::These did not pass:$failed"; exit 1; }
       # The kind of builder that publishes it, and `buildx`, because a plain `docker build` goes on with
       # the one inside Docker: that one leaves an empty folder closed that COPY --chmod=1777 opens.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -652,18 +658,39 @@ jobs:
         uses: $/actions/try-image
         with:
           image: candidate
+      - id: citool
+        if: ${{ !cancelled() && hashFiles('docker-bake.hcl', 'images/*/Dockerfile') != '' }}
+        uses: $/actions/citool
+      - name: The images in images/
+        id: more
+        if: ${{ !cancelled() && hashFiles('docker-bake.hcl', 'images/*/Dockerfile') != '' }}
+        env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+        run: bash "$CONFIGS/images.sh" build | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: ${{ !cancelled() && steps.more.outputs.built != '' && hashFiles('go.mod') != '' }}
+        with:
+          go-version-file: go.mod
+      - name: The tests that start them (tests/images-test.sh)
+        if: ${{ !cancelled() && steps.more.outputs.built != '' }}
+        run: |
+          docker tag candidate "${GITHUB_REPOSITORY#*/}:test"
+          bash tests/images-test.sh
       - id: scan
         if: ${{ !cancelled() }}
         uses: $/actions/scan
-      - name: Passwords in the image
+      - name: Passwords in the images
         if: ${{ !cancelled() }}
         env:
           FUNCTIONS: ${{ steps.scan.outputs.functions }}
+          MORE: ${{ steps.more.outputs.built }}
           TRIVY: ${{ steps.scan.outputs.trivy }}
         run: |
           # shellcheck source=/dev/null
           . "$FUNCTIONS"
-          trivy --scanners secret --exit-code 1 candidate
+          failed=
+          for image in candidate $MORE; do trivy --scanners secret --exit-code 1 "$image" || failed="$failed $image"; done
+          [ -z "$failed" ] || { echo "::error::These did not pass:$failed"; exit 1; }
       # Only told, because the update that brings a hole may close a worse one.
       - name: Serious holes that the test image of now does not have
         if: ${{ !cancelled() }}
@@ -671,14 +698,18 @@ jobs:
         env:
           FUNCTIONS: ${{ steps.scan.outputs.functions }}
           TRIVY: ${{ steps.scan.outputs.trivy }}
-          IMAGE: ghcr.io/${{ github.repository }}:dev
+          MORE: ${{ steps.more.outputs.built }}
         run: |
           # shellcheck source=/dev/null
           . "$FUNCTIONS"
-          holes candidate | tee "$RUNNER_TEMP/then"
-          docker pull -q "$IMAGE" || { echo 'there is no test image to compare with'; exit 0; }
-          holes "$IMAGE" >"$RUNNER_TEMP/now"
-          LC_ALL=C comm -13 "$RUNNER_TEMP/now" "$RUNNER_TEMP/then" | sed 's/^/::warning title=This change brings a hole into the image::/'
+          for image in candidate $MORE; do
+            now=ghcr.io/$GITHUB_REPOSITORY:dev
+            [ "$image" = candidate ] || now=ghcr.io/$GITHUB_REPOSITORY_OWNER/${image%:test}:dev
+            holes "$image" | tee "$RUNNER_TEMP/then"
+            again docker pull -q "$now" || { echo "$now cannot be fetched, so there is nothing to compare with"; continue; }
+            holes "$now" >"$RUNNER_TEMP/now"
+            LC_ALL=C comm -13 "$RUNNER_TEMP/now" "$RUNNER_TEMP/then" | sed "s|^|::warning title=This change brings a hole into $now::|"
+          done
 
   # A part that plan left out is fine; anything else that did not succeed is not.
   validate:

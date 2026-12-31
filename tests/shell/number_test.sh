@@ -20,6 +20,10 @@ case "$*" in
   'buildx imagetools inspect r/app@sha256:'*) cat "$ROOT/${4#r/app@sha256:}.json" ;;
   'buildx build '*)
     cat >"$ROOT/dockerfile"
+    if [ -s "$ROOT/refusals" ]; then
+      sed -i 1d "$ROOT/refusals"
+      exit 1
+    fi
     printf '%s\n' "$@" >"$ROOT/args"
     while [ "$1" != --metadata-file ]; do shift; done
     cp "$ROOT/metadata.json" "$2"
@@ -31,6 +35,7 @@ cat >"$root/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 [ "$*" = 'api repos/o/app' ] && cat "$ROOT/repo.json"
 STUB
+printf '#!/bin/sh\n' >"$root/bin/sleep"
 chmod +x "$root/bin/"*
 export PATH=$root/bin:$PATH ROOT=$root GITHUB_REPOSITORY=o/app GITHUB_SHA=0123456789abcdef SCANNER=s:1 TMPDIR=$root
 image() { # image <layer> [<licence in the Dockerfile>]
@@ -54,6 +59,10 @@ source=https://github.com/o/app
 licenses=GPL-3.0-or-later
 version=v1.2.0
 revision=0123456789abcdef'
+echo 1 >"$root/refusals"
+is 'a push refused once is sent again' "$(number)" $'sha256:final\ncode 0'
+printf '1\n2\n3\n' >"$root/refusals"
+is 'refused three times, it fails' "$(number)" 'code 1'
 repository '{"spdx_id": "MIT"}'
 is 'another licence stays as it is' "$(number >/dev/null && license)" MIT
 repository null
