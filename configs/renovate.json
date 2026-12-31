@@ -28,7 +28,7 @@
       "description": "A version in a workflow or a Dockerfile, below a comment that names it: # renovate: datasource=... depName=...",
       "managerFilePatterns": ["/^\\.github/workflows/.+\\.yaml$/", "/^actions/.+/action\\.yml$/", "/(^|/)Dockerfile$/"],
       "matchStrings": [
-        "# renovate: datasource=(?<datasource>docker|npm|golang-version|github-releases|github-tags) depName=(?<depName>\\S+)( versioning=(?<versioning>\\S+))?\\s+(ARG )?[A-Z0-9_]+[:=] ?\"?([^\\s:\"]+:)?(?<currentValue>v?[0-9][^\\s@\"]*)(@(?<currentDigest>sha256:[0-9a-f]{64}))?"
+        "# renovate: datasource=(?<datasource>docker|npm|go|golang-version|github-releases|github-tags) depName=(?<depName>\\S+)( versioning=(?<versioning>\\S+))?\\s+(ARG )?[A-Z0-9_]+[:=] ?\"?([^\\s:\"]+:)?(?<currentValue>v?[0-9][^\\s@\"]*)(@(?<currentDigest>sha256:[0-9a-f]{64}))?"
       ]
     },
     {
@@ -135,6 +135,12 @@
       "description": "The Go half of web writes what its npm half reads, so both come together.",
       "matchPackageNames": ["go.escarcelle.dev/web", "@escarcelle/web"],
       "groupName": "web"
+    },
+    {
+      "description": "A new deadset can find more than the old one, in every repository. Somebody tries it on a few of them first.",
+      "matchPackageNames": ["github.com/cplieger/deadset/**"],
+      "groupName": null,
+      "automerge": false
     },
     {
       "description": "Renovate reads the tags of GitHub and of images loosely, and there every test version of 1.0.0 is the same.",
