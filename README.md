@@ -114,9 +114,9 @@ target "build" {
 }
 ```
 
-The `Dockerfile` of `build` begins with `FROM ghcr.io/escarcelle/<repository>-base:dev`, and gets the `base` of its own commit. Up to three images can build on each other.
+The `Dockerfile` of `build` begins with `FROM ghcr.io/escarcelle/<repository>-base:dev`, and gets the `base` of its own commit. The name has to be written in both files in the same way: any other would bring the image that was published last, so the check refuses it, in the `Dockerfile` at the top too. Up to three images can build on each other.
 
-`tests/images-test.sh` runs the tests that start them. It finds every image of the request on the machine, as `<repository>:test` and `<repository>-<name>:test`. Before a version comes out each is started once more, for amd64 and for arm64.
+`tests/images-test.sh` runs the tests that start them. It finds every image of the request on the machine, as `<repository>:test` and `<repository>-<name>:test`. Before a version comes out each is started once more with the program `true`, for amd64 and for arm64.
 
 ### npm packages
 
