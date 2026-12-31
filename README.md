@@ -191,6 +191,24 @@ GitHub makes a new image private, and until it is public nobody outside can pull
 
 Each repository has days of its own, which come from its name. A night that GitHub leaves out is made up for by the next one. Start `ci.yaml` by hand on `dev` to run all of it at once.
 
+## Data that others keep
+
+Some repositories ship a copy of a list somebody else keeps, such as known passwords. A timed workflow of the repository renews it in two jobs. The first runs the repository's program without any right and uploads what it made as the artifact `community-data-refresh`. The second calls `propose.yaml`:
+
+```yaml
+  propose:
+    needs: refresh
+    permissions:
+      contents: write
+      issues: write
+    uses: escarcelle/ci/.github/workflows/propose.yaml@<commit> # v1.0.0-dev.50
+    with:
+      paths: |
+        internal/blocklist/common.txt
+```
+
+New data comes on a branch `data/refresh-<number>`, and the issue "New data from outside" has the command that opens the request. A person does that, because no job may, and so its checks run as for every other request. A proposal that nobody opened is replaced by the next one. What is in the artifact stands at the top of `configs/propose.sh`.
+
 ## Check where a file comes from
 
 ```sh
