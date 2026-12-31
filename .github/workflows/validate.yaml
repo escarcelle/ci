@@ -453,6 +453,7 @@ jobs:
           mkdir "$RUNNER_TEMP/build"
           (cd "$RUNNER_TEMP/build" && go mod init build && go get "github.com/cplieger/deadset/v2/cmd/deadset@$V" && go install github.com/cplieger/deadset/v2/cmd/deadset) 2>&1 | tail -1
           failed=
+          jq -e 'length > 0' <<<"$FOLDERS" >/dev/null
           for folder in $(jq -r '.[]' <<<"$FOLDERS"); do
             echo "::group::$folder"
             bash "$CONFIGS/unused.sh" "$V" "$folder" "$(mktemp -d)" || failed="$failed $folder"

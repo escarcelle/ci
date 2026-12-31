@@ -38,7 +38,7 @@ if reads go; then
 fi
 if reads ts; then
   # The part that reads TypeScript lies in the same repository, and has to be of the same version.
-  git -c advice.detachedHead=false clone -q --depth 1 --branch "$version" https://github.com/cplieger/deadset.git "$temp/deadset"
+  again git -c advice.detachedHead=false clone -q --depth 1 --branch "$version" https://github.com/cplieger/deadset.git "$temp/deadset"
   (
     cd "$temp/deadset/internal/frontends/js/npm"
     again npm ci --ignore-scripts --no-audit --no-fund
