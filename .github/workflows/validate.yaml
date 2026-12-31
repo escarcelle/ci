@@ -47,6 +47,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           CITOOL: ${{ steps.citool.outputs.bin }}
         run: '"$CITOOL" house -base "$BASE" "$GITHUB_REPOSITORY"'
+      - uses: $/actions/shellcheck
       - name: Workflows (actionlint, zizmor)
         env:
           GOFLAGS: ""
@@ -504,6 +505,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: $/actions/shellcheck
       - run: |
           git ls-files -z '*.sh' | xargs -0 -r shellcheck
           # The test of an image reads it with sh, and uses the names it sets.
@@ -516,7 +518,7 @@ jobs:
       - if: ${{ !cancelled() }}
         env:
           GOFLAGS: ""
-        run: git ls-files -z '*.sh' tests/image-smoke.conf | xargs -0 -r go run mvdan.cc/sh/v3/cmd/shfmt@v3.13.0 -i 2 -ci -bn -d
+        run: git ls-files -z '*.sh' tests/image-smoke.conf | xargs -0 -r go run mvdan.cc/sh/v3/cmd/shfmt@v3.15.0 -i 2 -ci -bn -d
       - name: The repository's own shell tests (tests/shell/run.sh)
         if: ${{ !cancelled() && hashFiles('tests/shell/run.sh') != '' }}
         run: bash tests/shell/run.sh
@@ -535,7 +537,7 @@ jobs:
       - if: hashFiles('alerts/promql*.yaml') != ''
         env:
           # renovate: datasource=docker depName=prom/prometheus
-          PROMETHEUS: prom/prometheus:v3.13.1@sha256:3c42b892cf723fa54d2f262c37a0e1f80aa8c8ddb1da7b9b0df9455a35a7f893
+          PROMETHEUS: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
         run: |
           promtool() { docker run --rm -v "$PWD/alerts:/alerts:ro" -w /alerts --entrypoint promtool "$PROMETHEUS" "$@"; }
           promtool check rules promql.yaml
