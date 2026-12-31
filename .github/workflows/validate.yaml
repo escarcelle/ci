@@ -539,7 +539,8 @@ jobs:
           # renovate: datasource=docker depName=prom/prometheus
           PROMETHEUS: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
         run: |
-          promtool() { docker run --rm -v "$PWD/alerts:/alerts:ro" -w /alerts --entrypoint promtool "$PROMETHEUS" "$@"; }
+          # All of the repository, because a test may name a rule file outside of alerts/.
+          promtool() { docker run --rm -v "$PWD:/repo:ro" -w /repo/alerts --entrypoint promtool "$PROMETHEUS" "$@"; }
           promtool check rules promql.yaml
           [ ! -f alerts/promql_test.yaml ] || promtool test rules promql_test.yaml
       - if: ${{ !cancelled() && hashFiles('alerts/logql.yaml') != '' }}

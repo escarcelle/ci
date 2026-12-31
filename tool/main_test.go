@@ -364,4 +364,11 @@ func TestPlanLooksAtWhatMonitorsAnApp(t *testing.T) {
 		h.commit(f, "of "+f)
 		h.want("modules=[]\nsystems=[]\nweb=[]\nunused=[]\nimage=false\nshell=false\nalerts="+want+"\ntexts=true\n", "plan", "-base", base)
 	}
+	h.commit("rules.yaml", "1")
+	for _, want := range []string{"false", "true"} { // without a test of the alerts, and with one
+		base := h.git("rev-parse", "HEAD")
+		h.commit("rules.yaml", "of "+want)
+		h.want("modules=[]\nsystems=[]\nweb=[]\nunused=[]\nimage=false\nshell=false\nalerts="+want+"\ntexts=true\n", "plan", "-base", base)
+		h.commit("alerts/promql_test.yaml", "after "+want)
+	}
 }
