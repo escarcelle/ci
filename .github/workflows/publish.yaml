@@ -38,6 +38,10 @@ jobs:
       build: ${{ steps.number.outputs.build }}
       from: ${{ steps.number.outputs.from }}
       image: ${{ steps.number.outputs.image }}
+      images: ${{ steps.images.outputs.names }}
+      first: ${{ steps.images.outputs.first }}
+      second: ${{ steps.images.outputs.second }}
+      third: ${{ steps.images.outputs.third }}
       packages: ${{ steps.number.outputs.packages }}
       previous: ${{ steps.number.outputs.previous }}
       stable: ${{ steps.number.outputs.stable }}
@@ -55,6 +59,11 @@ jobs:
           START: ${{ inputs.start }}
           REBUILD: ${{ inputs.rebuild }}
         run: '"$CITOOL" number -start "$START" "-rebuild=$REBUILD" "$GITHUB_REF" | tee -a "$GITHUB_OUTPUT"'
+      - id: images
+        if: steps.number.outputs.image != ''
+        env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+        run: bash "$CONFIGS/images.sh" plan | tee -a "$GITHUB_OUTPUT"
 
   # Under the name of its commit until it has a number.
   image:
@@ -80,8 +89,61 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+  # The images in images/. One that builds on another takes it from the job before.
+  first:
+    needs: plan
+    if: needs.plan.outputs.build == 'true' && needs.plan.outputs.first != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.plan.outputs.first) }}
+    permissions: &push
+      contents: read
+      id-token: write
+      packages: write
+    uses: docker/github-builder/.github/workflows/bake.yml@d05aa2abdc70e01efba93e917b2f135d31e5151e # v1.22.0
+    with: &bake
+      output: image
+      push: true
+      sbom: true
+      cache: ${{ !inputs.rebuild }}
+      files: docker-bake.hcl
+      target: ${{ matrix.image.name }}
+      set: ${{ matrix.image.set }}
+      meta-images: ghcr.io/${{ github.repository }}-${{ matrix.image.name }}
+      meta-tags: type=raw,value=sha-${{ github.sha }}
+    secrets: &registry
+      registry-auths: |
+        - registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+  second:
+    needs: [plan, first]
+    if: needs.plan.outputs.build == 'true' && needs.plan.outputs.second != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.plan.outputs.second) }}
+    permissions: *push
+    uses: docker/github-builder/.github/workflows/bake.yml@d05aa2abdc70e01efba93e917b2f135d31e5151e # v1.22.0
+    with: *bake
+    secrets: *registry
+  third:
+    needs: [plan, second]
+    if: needs.plan.outputs.build == 'true' && needs.plan.outputs.third != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.plan.outputs.third) }}
+    permissions: *push
+    uses: docker/github-builder/.github/workflows/bake.yml@d05aa2abdc70e01efba93e917b2f135d31e5151e # v1.22.0
+    with: *bake
+    secrets: *registry
+
   try:
-    needs: image
+    needs: [plan, image, first, second, third]
+    # Without these words it is skipped with any before it, and most repositories have one image.
+    if: ${{ !cancelled() && !failure() && needs.image.result == 'success' }}
     strategy:
       matrix:
         runner: [ubuntu-26.04, ubuntu-26.04-arm] # the same Docker on both
@@ -98,9 +160,14 @@ jobs:
           persist-credentials: false
       - env:
           GH_TOKEN: ${{ github.token }}
+          IMAGES: ${{ needs.plan.outputs.images }}
         run: |
           docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
           docker pull -q "$IMAGE"
+          # The tests of the other images ran before the merge. Here each has to start.
+          for name in $(jq -r '.[]' <<<"$IMAGES"); do
+            docker run --rm --entrypoint true "ghcr.io/$GITHUB_REPOSITORY-$name:sha-$GITHUB_SHA"
+          done
           docker logout ghcr.io
       - uses: $/actions/try-image
         with:
@@ -179,7 +246,7 @@ jobs:
 
   # Runs no code of the repository, because it holds every right to publish.
   publish:
-    needs: [plan, image, try, closed, packages]
+    needs: [plan, image, first, second, third, try, closed, packages]
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.work == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -235,43 +302,34 @@ jobs:
             [ -f "$RUNNER_TEMP/packages/$dir/package.tgz" ] || { echo "::error::$dir was not packed, start the whole run again"; exit 1; }
           done
 
-      # A version that has an image already keeps it, whatever was built since. Every other
-      # gets the tested one with its number in it.
-      - name: Choose the image and number it
+      - name: Choose the image, and each in images/, and number them
         id: image
         if: steps.now.outputs.image != ''
         env:
           BUILT: ${{ needs.image.outputs.digest }}
           CONFIGS: ${{ steps.citool.outputs.configs }}
           FROM: ${{ steps.now.outputs.from }}
+          IMAGES: ${{ needs.plan.outputs.images }}
           # renovate: datasource=docker depName=docker/buildkit-syft-scanner
           SCANNER: docker/buildkit-syft-scanner:1.13.0@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
           VERSION: ${{ steps.now.outputs.image }}
         run: |
           docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
-          tested=$BUILT
-          for name in $VERSION $FROM; do
-            if found=$(docker buildx imagetools inspect "$IMAGE:$name" --format '{{.Manifest.Digest}}' 2>"$RUNNER_TEMP/why"); then
-              gh attestation verify "oci://$IMAGE@$found" --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA" \
-                --signer-workflow escarcelle/ci/.github/workflows/publish.yaml
-              if [ "$name" = "$VERSION" ]; then
-                echo "digest=$found" >>"$GITHUB_OUTPUT"
-                exit 0
-              fi
-              tested=$found
-              break
-            fi
-            grep -qi 'not found' "$RUNNER_TEMP/why" || { cat "$RUNNER_TEMP/why" >&2; exit 1; }
-          done
-          digest=$(bash "$CONFIGS/number.sh" "$IMAGE" "${tested:?no image was built}" "$VERSION")
+          digest=$(bash "$CONFIGS/choose.sh" "$IMAGE" "$BUILT")
           echo "digest=$digest" >>"$GITHUB_OUTPUT"
+          echo "${digest#sha256:}  $IMAGE" >"$RUNNER_TEMP/images"
+          for name in $(jq -r '.[]' <<<"$IMAGES"); do
+            built=
+            [ -z "$BUILT" ] || built=$(docker buildx imagetools inspect "$IMAGE-$name:sha-$GITHUB_SHA" --format '{{.Manifest.Digest}}')
+            digest=$(bash "$CONFIGS/choose.sh" "$IMAGE-$name" "$built")
+            echo "${digest#sha256:}  $IMAGE-$name" >>"$RUNNER_TEMP/images"
+          done
       - name: Sign where it comes from
         id: proof
         if: steps.image.outputs.digest != ''
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-name: ghcr.io/${{ github.repository }}
-          subject-digest: ${{ steps.image.outputs.digest }}
+          subject-checksums: ${{ runner.temp }}/images
 
       - name: Number it (a tag in git)
         if: steps.now.outputs.tags != '' && steps.now.outputs.tags != '[]'
@@ -282,18 +340,21 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" --jq .ref
             git tag "$tag" "$GITHUB_SHA"
           done
-      - name: Give the image its names
+      # The one at the top comes last, because it may ask for the others.
+      - name: Give the images their names
         if: steps.image.outputs.digest != ''
         env:
-          DIGEST: ${{ steps.image.outputs.digest }}
           NAMES: ${{ steps.now.outputs.image }} ${{ steps.now.outputs.names }}
         run: |
-          args=()
-          for name in $NAMES; do args+=(-t "$IMAGE:$name"); done
-          docker buildx imagetools create "${args[@]}" "$IMAGE@$DIGEST"
-          for name in $NAMES; do
-            [ "$(docker buildx imagetools inspect "$IMAGE:$name" --format '{{.Manifest.Digest}}')" = "$DIGEST" ]
-          done
+          tac "$RUNNER_TEMP/images" >"$RUNNER_TEMP/top-last"
+          while read -r sum image; do
+            args=()
+            for name in $NAMES; do args+=(-t "$image:$name"); done
+            docker buildx imagetools create "${args[@]}" "$image@sha256:$sum"
+            for name in $NAMES; do
+              [ "$(docker buildx imagetools inspect "$image:$name" --format '{{.Manifest.Digest}}')" = "sha256:$sum" ]
+            done
+          done <"$RUNNER_TEMP/top-last"
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.now.outputs.packages != '' && steps.now.outputs.packages != '[]'
@@ -519,7 +580,7 @@ jobs:
   # The merge queue starts this for most versions, so GitHub writes to nobody when it fails.
   # A run that had nothing to publish says nothing about a version that broke off before.
   tell:
-    needs: [plan, image, try, packages, closed, publish, programs, offer]
+    needs: [plan, image, first, second, third, try, packages, closed, publish, programs, offer]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
