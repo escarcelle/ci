@@ -28,7 +28,7 @@ jq -r --arg at "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob" --arg commit "$GITHU
 # An issue holds 65,536 characters.
 LC_ALL=C awk '(n += length + 1) > 60000 { print "\nThe list goes on, but an issue holds no more. All of it is in the reports of the run."; exit } 1' "$found/list" >"$found/body"
 # shellcheck disable=SC2016 # Markdown
-printf '\nFound by %s. The next look is in a month, or when somebody starts the workflow CI by hand. A change that makes no difference can stay: a comment %s, with the reason, takes it off the list.\n' "$RUN" "$mark" >>"$found/body"
+printf '\nTo close a gap, make the change by hand and write the test that fails with it and passes without it. Found by %s. The next look is in a month, or when somebody starts the workflow CI by hand. A change that makes no difference can stay: a comment %s, with the reason, takes it off the list.\n' "$RUN" "$mark" >>"$found/body"
 
 open=$(gh issue list --author 'github-actions[bot]' --state open --limit 1000 --json number,title --jq "[.[] | select(.title == \"$title\").number][0] // empty")
 if ! grep -q '^###' "$found/list"; then
@@ -42,7 +42,7 @@ elif [ -n "$open" ]; then
   gh issue edit "$open" --body-file "$found/body"
   [ "$before" = "$(places <"$found/body")" ] || gh issue comment "$open" --body "Looked again, with another result: $RUN"
 else
-  gh issue create --title "$title" --assignee cplieger --body-file "$found/body"
+  bash "$(dirname "$0")/open.sh" "$title" "$found/body"
 fi
 
 # A badge says what the whole round found.
