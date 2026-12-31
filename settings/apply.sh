@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # apply.sh <repository>: brings the rules in this folder to a repository of
 # escarcelle and takes away all others it has, such as those it brought along from
-# another account. Makes dev the branch people see, and turns on CodeQL, which
-# GitHub offers to public ones. Needs the right to change its settings. Can be run
-# again.
+# another account. Makes dev the branch people see, and turns on the searches
+# GitHub offers to public repositories, with private reports of holes. Needs the
+# right to change its settings. Can be run again.
 set -euo pipefail
 cd "$(dirname "$0")"
 repo="escarcelle/$1"
@@ -31,5 +31,10 @@ gh api -X PATCH "repos/$repo" ${branch:+-f "default_branch=$branch"} -F allow_au
 gh api -X PUT "repos/$repo/actions/permissions" -F enabled=true --silent
 if [ "$(gh api "repos/$repo" --jq .visibility)" = public ]; then
   gh api -X PATCH "repos/$repo/code-scanning/default-setup" -f state=configured -f query_suite=extended --silent
-  echo 'CodeQL is on'
+  gh api -X PUT "repos/$repo/vulnerability-alerts" # with the dependency graph, which dependency review reads
+  gh api -X PUT "repos/$repo/private-vulnerability-reporting"
+  gh api -X PATCH "repos/$repo" --silent --input - <<'JSON'
+{"security_and_analysis": {"secret_scanning": {"status": "enabled"}, "secret_scanning_push_protection": {"status": "enabled"}}}
+JSON
+  echo "GitHub's own searches are on"
 fi

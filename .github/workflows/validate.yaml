@@ -63,6 +63,12 @@ jobs:
           mapfile -t files < <(git ls-files renovate.json .github/renovate.json configs/renovate.json)
           if [ -n "$BASE" ] && git diff --quiet "$BASE...HEAD" -- "${files[@]}" .github/workflows; then exit 0; fi
           docker run --rm -v "$PWD:/repo:ro" -w /repo "$RENOVATE" renovate-config-validator --strict --no-global "${files[@]}"
+      # settings/apply.sh turns on what GitHub needs for it.
+      - name: Known holes in what the request brings (dependency review)
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.repository.private }}
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
       - name: Python scripts (ruff)
         if: ${{ !cancelled() }}
         run: pipx run ruff==0.17.8 check --target-version py315 .
@@ -127,6 +133,13 @@ jobs:
             a ~ /^(github\.com\/(cplieger|escarcelle)|go\.escarcelle\.dev)\// && !(a in own) && b in own { print "  " $1 " needs " $2 }
           ' "$RUNNER_TEMP/own" "$RUNNER_TEMP/graph")
           [ -z "$back" ] || { echo "::error::This module needs one of another repository of ours, or one that is no longer here, which needs this repository in turn:"; echo "$back"; exit 1; }
+      - name: No library of ours under its old and its new name
+        if: ${{ !cancelled() }}
+        env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+        run: |
+          go list -deps -test -f '{{with .Module}}{{.Path}}{{end}}' ./... >"$RUNNER_TEMP/names"
+          bash "$CONFIGS/names.sh" <"$RUNNER_TEMP/names" || { echo '::error::This build holds a library of ours twice, under two names'; exit 1; }
       # Before the tests, because it wants the tree as it was committed.
       - name: What the module offers others (gorelease)
         env:
@@ -375,6 +388,13 @@ jobs:
       - id: scan
         if: ${{ !cancelled() && matrix.leg.checks }}
         uses: $/actions/scan
+      - name: No package of ours under its old and its new name
+        if: ${{ !cancelled() && matrix.leg.checks }}
+        env:
+          FUNCTIONS: ${{ steps.scan.outputs.functions }}
+        run: |
+          jq -r '.packages | keys[] | sub(".*node_modules/"; "")' package-lock.json >"$RUNNER_TEMP/names"
+          bash "$(dirname "$FUNCTIONS")/names.sh" <"$RUNNER_TEMP/names" || { echo '::error::This package holds one of ours twice, under two names'; exit 1; }
       - name: What npm would publish
         if: ${{ !cancelled() && matrix.leg.checks }}
         env:
