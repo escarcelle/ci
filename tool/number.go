@@ -102,7 +102,7 @@ func (r *repo) testVersion(p part, start string, rebuild bool) (t tag, made bool
 	}
 	begun := made && start == fmt.Sprintf("%d.0.0", t.v[0]) && t.v == [3]int{t.v[0], 0, 0}
 	if changed || rebuild && p.Image || start != "" && !begun {
-		t, err = nextTag(r.tags, r.taken, p, start)
+		t, err = r.nextTag(p, start)
 		return t, false, err
 	}
 	return t, made, nil

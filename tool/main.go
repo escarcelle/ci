@@ -140,8 +140,8 @@ func load(dir string) (*repo, error) {
 	if packErr := r.loadPackages(); packErr != nil {
 		return nil, packErr
 	}
-	if movedErr := r.moved(); movedErr != nil {
-		return nil, movedErr
+	if nameErr := r.renamed(); nameErr != nil {
+		return nil, nameErr
 	}
 	r.tags, err = r.versions("--merged", "HEAD")
 	return r, err
@@ -154,31 +154,56 @@ func (r *repo) versions(where ...string) ([]tag, error) {
 	return slices.DeleteFunc(parseTags(names), func(t tag) bool { return r.old[t.name] }), err
 }
 
-var mark = regexp.MustCompile(`^(.*/)?moved/[^/]+$`)
+var major = regexp.MustCompile(`/v\d+$`)
 
-// moved finds the versions a part had before it came here, or before it got another name.
-// A mark moved/<branch>, below the folder of the part, stands on the last commit of that
-// time. Behind it the count begins again.
-func (r *repo) moved() error {
+// renamed finds the versions that a part had under another name. A Go module has the name
+// its go.mod gives it, everything else that of the repository, whose address is in the
+// NOTICE. So the count begins again with the commit that brings the new name.
+func (r *repo) renamed() error {
 	names, err := r.git("tag")
 	if err != nil {
 		return err
 	}
 	r.taken, r.old = parseTags(names), map[string]bool{}
-	for _, m := range names {
-		found := mark.FindStringSubmatch(m)
-		if found == nil {
+	notice, err := r.read(noticeFile)
+	if err != nil {
+		return err
+	}
+	address := regexp.MustCompile(`(?m)^https://github\.com/\S+$`).FindString(string(notice))
+	for _, p := range r.parts {
+		file, line := noticeFile, regexp.QuoteMeta(address)
+		if p.library() && !p.Image {
+			file, line = path.Join(p.Dir, goMod), `module "?`+regexp.QuoteMeta(major.ReplaceAllString(p.Module, ""))+`(/v[0-9]+)?"?`
+		} else if address == "" {
 			continue
 		}
-		before, err := r.git("tag", "--merged", m)
-		if err != nil {
+		if err := r.keep(p, file, line); err != nil {
 			return err
-		}
-		for _, t := range parseTags(before) {
-			r.old[t.name] = r.old[t.name] || t.prefix == found[1]
 		}
 	}
 	return nil
+}
+
+// keep marks each version of p as old in which no line of file is this one.
+func (r *repo) keep(p part, file, line string) error {
+	var names []string
+	for _, t := range r.taken {
+		if t.prefix == p.prefix() {
+			names = append(names, t.name)
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	same, err := r.git(slices.Concat([]string{"grep", "--files-with-matches", "--extended-regexp", "-e", "^" + line + "$"}, names, []string{"--", file})...)
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		err = nil // in none of them
+	}
+	for _, name := range names {
+		r.old[name] = !slices.Contains(same, name+":"+file)
+	}
+	return err
 }
 
 func modulePath(gomod string) string {
@@ -406,11 +431,10 @@ func (r *repo) shipped(p part, last tag) ([]string, error) {
 
 // nextTag numbers the next test version of p. After the stable 1.2.0 it is
 // 1.3.0-dev.1, before the first stable version 1.0.0-dev.1. A patch belongs to
-// the release branch and never comes from here. A number that is taken is never made
-// again, even when it does not count any more.
-func nextTag(tags, taken []tag, p part, start string) (tag, error) {
+// the release branch and never comes from here.
+func (r *repo) nextTag(p part, start string) (tag, error) {
 	n := tag{prefix: p.prefix(), v: [3]int{max(pathMajor(p.Module), 1), 0, 0}}
-	if t, ok := newest(tags, n.prefix, nil); ok {
+	if t, ok := newest(r.tags, n.prefix, nil); ok {
 		v := t.v
 		if t.dev == 0 {
 			v = [3]int{t.v[0], t.v[1] + 1, 0}
@@ -427,12 +451,18 @@ func nextTag(tags, taken []tag, p part, start string) (tag, error) {
 	if p.Module != "" && !p.Image && max(pathMajor(p.Module), 1) != n.v[0] {
 		return n, fmt.Errorf("%s: the module path %s does not fit version %d", p.Dir, p.Module, n.v[0])
 	}
-	for _, t := range taken {
+	return r.free(n)
+}
+
+// free gives n the next test number that nobody has. One that is taken is never made
+// again, even when it does not count any more.
+func (r *repo) free(n tag) (tag, error) {
+	for _, t := range r.taken {
 		if t.prefix != n.prefix || t.v != n.v {
 			continue
 		}
-		if t.dev == 0 {
-			return n, fmt.Errorf("%s is out already, from before the move: rename it to legacy/%s", t, t)
+		if r.old[t.name] && t.dev == 0 {
+			return n, fmt.Errorf("%s is out already, under the name before this one: rename it and what follows it to legacy/%s and so on", t, t)
 		}
 		n.dev = max(n.dev, t.dev)
 	}

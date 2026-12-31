@@ -500,9 +500,10 @@ jobs:
           cp "$PROOF" programs/attestation-programs.jsonl
           gh release upload "$VERSION" --clobber programs/*
           # Asked now, because a newer version can have come while this one was repaired.
-          # What lies before the marks moved/... was numbered before the repository came here.
-          mapfile -t before < <(git tag --list 'moved/*' --format='--no-merged=%(refname:short)')
-          shown=$(gh release list --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName | select(test("^v[0-9]"))' \
-            | grep -Fxf <(git tag --list 'v*' "${before[@]}")) || true
-          newest=$(printf '%s\n' "$shown" "$VERSION" | sort -V | tail -1)
+          newest=$VERSION
+          for shown in $(gh release list --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName | select(test("^v[0-9]"))'); do
+            # Not a version from before the repository came here.
+            git show "$shown:NOTICE" | grep -Fxq "https://github.com/$GITHUB_REPOSITORY" || continue
+            newest=$(printf '%s\n' "$newest" "$shown" | sort -V | tail -1)
+          done
           gh release edit "$VERSION" --draft=false --latest="$([ "$newest" = "$VERSION" ] && echo true || echo false)"

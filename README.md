@@ -125,11 +125,11 @@ The branch `badges` of a repository holds what its README can show with [shields
 - A Go module in a folder of its own has numbers of its own, `folder/v1.0.0-dev.1`, and its own branch, `release/folder/1.0`.
 - A change to tests, workflows or Markdown files alone makes no new version, except to a text that a program carries inside itself (`//go:embed`). A repository with neither a Go module nor an image nor a package at the top, such as this one, is numbered as a whole, workflows included.
 
-### A repository that moved here
+### A repository or module with a new name
 
-Its numbers begin again at `v1.0.0-dev.1`, whatever it had before. Two marks say where: the tags `moved/dev` and `moved/main` on the last commits of the two old branches. No version before them counts any more, and all of them stay, with their pages and links. A number that exists is not made again, so an old `v1.0.0` has to be renamed to `legacy/v1.0.0` first.
+Its numbers begin again at `v1.0.0-dev.1` by themselves, with the commit that brings the new name: for a Go module the path in its `go.mod`, for everything else the address of the repository in the `NOTICE`. The versions before do not count any more. They stay, with their pages and links.
 
-A Go module in a folder that gets another name has marks of its own, `folder/moved/dev`.
+Only a number that would be needed again is in the way. So before that commit, rename every old `v1.0.0`, `v1.0.1` and so on to `legacy/v1.0.0` and so on, a module's `folder/v1.0.0` to `legacy/folder/v1.0.0`: make the new tag, give the release page to it, then delete the old tag. The rules of `settings/apply.sh` forbid that, so do it before they are set. Test versions are never in the way: after `v1.0.0-dev.12` comes `-dev.13`.
 
 ### Make a stable version
 
