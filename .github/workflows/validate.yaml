@@ -406,6 +406,9 @@ jobs:
         run: go build -C "$SERVER" -tags "$TAGS" -o "$RUNNER_TEMP/server" .
       - name: Types and style
         if: matrix.leg.checks
+        env: # a lint script may read the settings of the tests
+          CPLIEGER_BROWSERS: ${{ matrix.leg.browsers }}
+          SSE_FIXTURE: ${{ matrix.leg.server && format('{0}/server', runner.temp) }}
         run: |
           failed=
           for script in $(jq -r '.scripts | keys[] | select(test("^(typecheck|lint)(:|$)") and . != "lint:fix")' package.json); do
