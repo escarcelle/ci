@@ -17,7 +17,6 @@ cat >"$root/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 text() { while [ "$1" != --body-file ]; do shift; done; cat "$2"; }
 case "$*" in
-  'api -X DELETE '*) git -C "$ROOT/remote" branch -q -D "${4#*/heads/}" ;;
   'issue list'*) if [ -f "$ROOT/issue" ]; then jq -n --rawfile body "$ROOT/issue" '[{number: 7, title: "New data from outside", $body}]'; else echo '[]'; fi ;;
   'issue create'*) echo opened >>"$ROOT/orders" && text "$@" >"$ROOT/issue" ;;
   'issue edit'*) text "$@" >"$ROOT/issue" ;;
@@ -50,7 +49,8 @@ is 'and nothing of the text that came with it' "$(git -C "$root/remote" log -1 -
 # shellcheck disable=SC2016 # Markdown
 is 'the run says what is new, as code' "$(cat "$root/summary")" 'data/refresh-2: `Thanks to @somebody. Closes #12`'
 is 'the same again changes nothing' "$(propose 3 '["data/a.txt"]') $(branches)" '0  data/refresh-2 dev'
-echo newer >"$p/files/data/a.txt"
+git -C "$root/seed" switch -q dev && echo 1 >"$root/seed/else.txt" && git -C "$root/seed" add else.txt && g -C "$root/seed" commit -q -m y && git -C "$root/seed" push -q origin dev
+is 'also when something else was merged since' "$(propose 4 '["data/a.txt"]') $(branches)" '0  data/refresh-2 dev'
 echo newest >"$p/files/data/a.txt"
 is 'other data takes its place' "$(propose 5 '["data/a.txt"]') $(branches)" '0  data/refresh-5 dev'
 g -C "$root/seed" fetch -q && git -C "$root/seed" switch -q data/refresh-5 && g -C "$root/seed" commit -q --allow-empty -m 'by hand' && git -C "$root/seed" push -q origin data/refresh-5

@@ -42,9 +42,10 @@ if [ -s "$work/changes" ]; then
     cp "$proposal/files/$file" "$file"
     git add -- "$file"
   done <"$work/changes"
-  # The same proposal may wait since the last time.
+  # The same data may wait since the last time, or somebody has closed its request.
+  mapfile -t mine < <(grep . <<<"$PATHS")
   for old in $earlier; do
-    [ "$(git rev-parse "origin/$old^{tree}")" != "$(git write-tree)" ] || branch=$old
+    ! git diff --cached --quiet "origin/$old" -- "${mine[@]}" || branch=$old
   done
   if [ -z "$branch" ]; then
     branch=data/refresh-$GITHUB_RUN_NUMBER
@@ -67,5 +68,6 @@ bash "$(dirname "$0")/issue.sh" 'New data from outside' "$work/lines" 'The progr
 # request closes, and the new one takes its place.
 for old in $earlier; do
   [ "$old" != "$branch" ] && [ "$(git log -1 --format=%ae "origin/$old")" = "$bot" ] || continue
-  gh api -X DELETE "repos/{owner}/{repo}/git/refs/heads/$old"
+  # Only as it was looked at: a commit that came since stays.
+  git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push -q --force-with-lease="$old:$(git rev-parse "origin/$old")" origin ":refs/heads/$old"
 done

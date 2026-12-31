@@ -417,6 +417,7 @@ jobs:
           list 'refs/heads/data/refresh-*' >"$RUNNER_TEMP/branches"
           list 'refs/pull/*/head' | cut -f1 >"$RUNNER_TEMP/requests"
           while read -r commit ref; do
+            [[ $ref =~ ^refs/heads/data/refresh-[0-9]+$ ]] || continue
             made=$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit" --jq .commit.committer.date)
             if grep -qxF "$commit" "$RUNNER_TEMP/requests" || [ $(($(date +%s) - $(date -d "$made" +%s))) -lt 43200 ]; then continue; fi
             echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$GITHUB_REF_NAME...${ref#refs/heads/}?expand=1" >>"$RUNNER_TEMP/waits"
