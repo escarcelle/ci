@@ -80,9 +80,32 @@ jobs:
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
+      # The release page sorts the requests by it and leaves some kinds out. Asked anew,
+      # so that a run started again sees a repaired title.
+      - name: The title says what kind of change it is
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          now=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq .title) || now=$TITLE
+          grep -qE '^(chore|ci|debug|docs|feat|fix|fuzz|lint|perf|refactor|sec|style|test)(\([A-Za-z0-9._/-]+\))?!?: [^ ]' <<<"$now" || {
+            echo '::error::Begin the title of the request with what kind of change it is, such as "feat: ..." for something new or "fix: ..." for a repair. Then start this job again.'
+            exit 1
+          }
       - name: Python scripts (ruff)
         if: ${{ !cancelled() }}
         run: pipx run ruff==0.17.8 check --target-version py315 .
+      - name: YAML and TOML files can be read
+        if: ${{ !cancelled() }}
+        run: |
+          samples=(':(exclude,glob)**/testdata/**' ':(exclude,glob)**/fixtures/**')
+          git ls-files -z -- '*.yaml' '*.yml' "${samples[@]}" |
+            xargs -0 -r pipx run yamllint==1.38.0 -d '{rules: {key-duplicates: enable}}' --
+          # -I, or a file tomllib.py of the request would run here.
+          git ls-files -z -- '*.toml' "${samples[@]}" |
+            xargs -0 -r python3 -I -c 'import sys, tomllib; [tomllib.load(open(f, "rb")) for f in sys.argv[1:] if not print(f)]'
       - id: gitleaks
         if: ${{ !cancelled() }}
         uses: $/actions/gitleaks
@@ -105,7 +128,7 @@ jobs:
       matrix:
         module: ${{ fromJSON(needs.plan.outputs.modules) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: ${{ matrix.module }}
@@ -157,8 +180,13 @@ jobs:
           CONFIGS: ${{ steps.citool.outputs.configs }}
           GOTOOLCHAIN: auto
         run: bash "$CONFIGS/api.sh"
+      # A test may start it, and would leave itself out without it.
       - if: ${{ !cancelled() }}
-        run: go test -race -count=1 ./...
+        uses: $/actions/gitleaks
+      - if: ${{ !cancelled() }}
+        run: echo "$RUNNER_TEMP/gitleaks" >>"$GITHUB_PATH"
+      - if: ${{ !cancelled() }}
+        run: go test -race -count=1 -timeout 20m ./...
       - name: go vet, for both kinds of machine
         if: ${{ !cancelled() }}
         run: go vet ./... && GOARCH=arm64 go vet ./...
@@ -205,7 +233,7 @@ jobs:
             echo "with $tags"
             lint --build-tags "$tags" || failed="$failed $tags"
             go vet -tags "$tags" ./... || failed="$failed $tags"
-            go test -count=1 -tags "$tags" ./... || failed="$failed $tags"
+            go test -count=1 -timeout 20m -tags "$tags" ./... || failed="$failed $tags"
           done
           self=$(go list -m)
           for os in $([ ! -f .go-os ] || tr , ' ' <.go-os); do
@@ -472,7 +500,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: git ls-files -z '*.sh' | xargs -0 -r shellcheck
+      - run: |
+          git ls-files -z '*.sh' | xargs -0 -r shellcheck
+          # The test of an image reads it with sh, and uses the names it sets.
+          [ ! -f tests/image-smoke.conf ] || shellcheck -s sh -e SC2034 tests/image-smoke.conf
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: ${{ !cancelled() }}
         with:
@@ -481,7 +512,7 @@ jobs:
       - if: ${{ !cancelled() }}
         env:
           GOFLAGS: ""
-        run: git ls-files -z '*.sh' | xargs -0 -r go run mvdan.cc/sh/v3/cmd/shfmt@v3.13.0 -i 2 -ci -bn -d
+        run: git ls-files -z '*.sh' tests/image-smoke.conf | xargs -0 -r go run mvdan.cc/sh/v3/cmd/shfmt@v3.13.0 -i 2 -ci -bn -d
       - name: The repository's own shell tests (tests/shell/run.sh)
         if: ${{ !cancelled() && hashFiles('tests/shell/run.sh') != '' }}
         run: bash tests/shell/run.sh

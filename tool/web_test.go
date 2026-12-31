@@ -55,6 +55,7 @@ func TestPlanRefusesAWebPackageThatLacksAWord(t *testing.T) {
 		"an empty lint":       {"package.json", "{" + strings.Replace(scripts, "eslint .", "", 1) + "}"},
 		"no test":             {"package.json", without(`, "test": "vitest --run"`)},
 		"stylesheets alone":   {"package.json", without(""), "css/a.css", "a{}"},
+		"pages alone":         {"package.json", without(""), "demo/a.html", "<p>"},
 		"the old browsers":    {"package.json", `{"cplieger": {"browsers": ["firefox"]}, ` + scripts + "}"},
 		"the old server":      {"package.json", `{"sseFixture": "x", ` + scripts + "}"},
 		"an unknown browser":  {"package.json", `{"ci": {"browsers": ["--help"]}, ` + scripts + "}"},
@@ -68,7 +69,7 @@ func TestPlanRefusesAWebPackageThatLacksAWord(t *testing.T) {
 	h.commit("package.json", "{"+scripts+"}")
 	h.refused("no lock file", "plan")
 	h = newHistory(t)
-	h.commit("package.json", "{"+strings.Replace(scripts, `"lint:fix"`, `"lint:css": "stylelint css", "lint:fix"`, 1)+"}", "css/a.css", "a{}", "package-lock.json", "{}")
+	h.commit("package.json", "{"+strings.Replace(scripts, `"lint:fix"`, `"lint:css": "stylelint css && html-validate .", "lint:fix"`, 1)+"}", "css/a.css", "a{}", "a.html", "<p>", "package-lock.json", "{}")
 	h.want(jobs(job(".", "lts/*", "", true, "", "", "")), "plan")
 	h = newHistory(t)
 	h.commit("package.json", `{"ci": {"shards": 1}, "scripts": {"typecheck": "tsc", "lint": "eslint .", "test": "vitest --run && report"}}`, "package-lock.json", "{}")
