@@ -105,6 +105,7 @@ func (r *repo) ready(t tag, p part, from, repository, commit string) error {
 		func() error { return addressed(p.Module, repository) },
 		func() error { return r.known(p, t) },
 		func() error { return green(repository, commit) },
+		func() error { return whole(repository, commit) },
 		func() error { return proven(repository, from, commit) },
 		func() error { return scanned(repository, from) },
 	} {
@@ -187,6 +188,25 @@ func green(repository, commit string) error {
 		return fmt.Errorf("the checks of %s are not green: %q", commit, all)
 	}
 	return nil
+}
+
+// whole asks for a good run of all checks at commit. A request leaves some of them to the
+// night, and the night looks at the newest commit of the day.
+func whole(repository, commit string) error {
+	b, err := gh("api", "-X", "GET", "repos/"+repository+"/actions/workflows/ci.yaml/runs", "-f", "head_sha="+commit, "-f", "per_page=100", "--jq", `.workflow_runs[] | select(.event == "schedule" or .event == "workflow_dispatch") | .id`)
+	if err != nil {
+		return err
+	}
+	for id := range strings.FieldsSeq(b) {
+		result, err := gh("api", "repos/"+repository+"/actions/runs/"+id+"/jobs?per_page=100", "--jq", `.jobs[] | select(.name == "ci / validate") | .conclusion`)
+		if err != nil {
+			return err
+		}
+		if strings.TrimSpace(result) == good {
+			return nil
+		}
+	}
+	return fmt.Errorf("no night looked at %s, and nobody started all checks for it. Do so with its test version: gh workflow run ci.yaml -R %s --ref <version>", commit, repository)
 }
 
 // proven asks GitHub whether our workflow built the test image from commit.

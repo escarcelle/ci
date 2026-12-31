@@ -6,9 +6,9 @@ A repository holds two short files, [`ci.yaml`](https://github.com/escarcelle/tr
 
 ## What is checked
 
-Every pull request runs only the parts it touches. A change to a workflow, and the run each night, checks everything. One result counts: `ci / validate`.
+Every pull request runs only the parts it touches. A change to a workflow, and the run each night, looks at every part. One result counts: `ci / validate`.
 
-Two things wait for the night, because they take long and are almost never what is wrong with a request: the race detector of the Go tests, and the image for arm64. A test version is built and tried for arm64 too before it comes out, and a stable version needs a good night first. A request into `release/…` has both.
+Two things wait for the night, or for a run that somebody starts by hand, because they take long and are almost never what is wrong with a request: the race detector of the Go tests, and the image for arm64. A test version is built and tried for arm64 too before it comes out. A stable version is made only from a commit that had both. A request into `release/…` has them as well.
 
 | Part | Checks |
 | --- | --- |
@@ -173,7 +173,7 @@ git checkout v1.2.0-dev.7
 "$HOME/citool" release -notes ../notes.md v1.2.0
 ```
 
-`notes.md` says in plain words what changes for people who use it. The command first checks the commit: its test version, its checks, where its image comes from, that the last night was good for the test image, that it uses no test version of our own parts, and where the module's address leads. Only then it makes the branch `release/1.2` and the tag, and removes the branch of the version before, which gets no more patches.
+`notes.md` says in plain words what changes for people who use it. The command first checks the commit: its test version, its checks, that a night or a run by hand did all of them at this very commit (`gh workflow run ci.yaml --ref v1.2.0-dev.7`), where its image comes from, that the last night was good for the test image, that it uses no test version of our own parts, and where the module's address leads. Only then it makes the branch `release/1.2` and the tag, and removes the branch of the version before, which gets no more patches.
 
 ### If a run broke off
 
