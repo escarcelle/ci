@@ -236,15 +236,17 @@ jobs:
           done
 
       # A version that has an image already keeps it, whatever was built since. Every other
-      # gets the tested one with its number in it, in BUILD_VERSION. That changes the settings
-      # alone: each layer stays what it was.
+      # gets the tested one with its number in it.
       - name: Choose the image and number it
         id: image
         if: steps.now.outputs.image != ''
         env:
           BUILT: ${{ needs.image.outputs.digest }}
-          VERSION: ${{ steps.now.outputs.image }}
+          CONFIGS: ${{ steps.citool.outputs.configs }}
           FROM: ${{ steps.now.outputs.from }}
+          # renovate: datasource=docker depName=docker/buildkit-syft-scanner
+          SCANNER: docker/buildkit-syft-scanner:1.13.0@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
+          VERSION: ${{ steps.now.outputs.image }}
         run: |
           docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
           tested=$BUILT
@@ -261,10 +263,8 @@ jobs:
             fi
             grep -qi 'not found' "$RUNNER_TEMP/why" || { cat "$RUNNER_TEMP/why" >&2; exit 1; }
           done
-          printf 'FROM %s\nENV BUILD_VERSION=%s\n' "$IMAGE@${tested:?no image was built}" "$VERSION" \
-            | docker buildx build --platform linux/amd64,linux/arm64 --sbom=true --provenance=mode=max --metadata-file "$RUNNER_TEMP/numbered.json" \
-              --tag "$IMAGE:sha-$GITHUB_SHA" --push -
-          echo "digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/numbered.json")" >>"$GITHUB_OUTPUT"
+          digest=$(bash "$CONFIGS/number.sh" "$IMAGE" "${tested:?no image was built}" "$VERSION")
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
       - name: Sign where it comes from
         id: proof
         if: steps.image.outputs.digest != ''

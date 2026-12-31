@@ -102,6 +102,12 @@ An image has its number in the variable `BUILD_VERSION`, for example `v1.2.0-dev
 version := cmp.Or(os.Getenv("BUILD_VERSION"), "dev")
 ```
 
+The labels of an image (its version, source, description and licence) are put in at the same time. The licence is the one of the repository. An image that holds programs under other licences names them all in its `Dockerfile`:
+
+```dockerfile
+LABEL org.opencontainers.image.licenses="Apache-2.0 AND BSD-4-Clause"
+```
+
 ### Programs to download
 
 A file `.go-programs` in the folder at the top names them, one package on each line, such as `./cmd/grelot`. Every request builds them. A stable version `vX.Y.Z` offers each for Linux and for the systems in `.go-os`, for amd64 and arm64:
