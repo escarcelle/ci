@@ -71,7 +71,7 @@ Each night runs the full check again and looks at what is published. What it fin
 - **The publications** and the timed workflows a repository has of its own: the newest run of each has to have ended well.
 - **On one day of the week** the fuzz tests and passwords in old commits, **on one day of the month** broken links and the mutation tests.
 
-This repository looks at all others from outside: whether their nights run at all, and whether their images can be fetched without a sign-in.
+This repository looks at all public ones from outside, with `settings/look.sh`, and keeps one issue, "Repositories that need a hand". It names a rule that is missing or was changed, a `ci.yaml` that does not check every request, nights that no longer run, a search of GitHub or the reports in private that are off, an image nobody can fetch without a sign-in, a stable version without a page, a "Used by" that counts the wrong package, and a repository without a description, topics, a licence or a README. A repository with the topic `sandbox` is left out, and one whose description begins with "Throwaway" needs neither topics nor the right "Used by".
 
 ## What is published
 
