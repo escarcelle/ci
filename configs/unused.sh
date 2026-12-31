@@ -44,7 +44,7 @@ if reads ts; then
     again npm ci --ignore-scripts --no-audit --no-fund
     npm version --no-git-tag-version "${version#v}"
     npm pack --loglevel=warn --pack-destination "$temp"
-    npm install --global --ignore-scripts --no-audit --no-fund "$temp"/*.tgz
+    again npm install --global --ignore-scripts --no-audit --no-fund "$temp"/*.tgz
   ) >/dev/null
   git ls-files -- ':(glob)**/package-lock.json' ':(exclude,glob)**/testdata/**' ':(exclude,glob)**/fixtures/**' | while read -r lock; do
     (cd "$(dirname "$lock")" && again npm ci --ignore-scripts --allow-git=none --no-audit --no-fund >/dev/null)
@@ -55,7 +55,7 @@ code=0
 deadset analyze --target=. --central="$central" --formats=text --exit-code=on || code=$?
 case $code in
   0) ;;
-  1) echo '::error::Nobody uses this code. Delete it, use it, or say in a comment why it stays: deadset:ignore <code> -- <reason>' ;;
+  1) echo '::error::Nobody uses this code, or a note about it fits nothing any more. Delete it, use it, or say in a comment why it stays: deadset:ignore <code> -- <reason>' ;;
   *) echo "::error::deadset gave no answer ($code), so nothing was checked. The reason stands above" ;;
 esac
 exit "$code"

@@ -132,6 +132,12 @@
       "automerge": false
     },
     {
+      "description": "A new deadset can find more than the old one, in every repository. Somebody tries it on a few of them first.",
+      "matchPackageNames": ["github.com/cplieger/deadset/**"],
+      "groupName": null,
+      "automerge": false
+    },
+    {
       "description": "Renovate reads the tags of GitHub and of images loosely, and there every test version of 1.0.0 is the same.",
       "matchPackageNames": ["escarcelle/ci", "ghcr.io/escarcelle/**", "ghcr.io/cplieger/**"],
       "versioning": "semver"

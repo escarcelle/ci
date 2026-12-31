@@ -451,7 +451,8 @@ jobs:
         run: |
           export GOBIN=$RUNNER_TEMP/bin PATH=$RUNNER_TEMP/bin:$PATH
           mkdir "$RUNNER_TEMP/build"
-          (cd "$RUNNER_TEMP/build" && go mod init build && go get "github.com/cplieger/deadset/v2/cmd/deadset@$V" && go install github.com/cplieger/deadset/v2/cmd/deadset) 2>&1 | tail -1
+          fetch() { go get "github.com/cplieger/deadset/v2/cmd/deadset@$V"; }
+          (cd "$RUNNER_TEMP/build" && go mod init build && { fetch || { sleep 20 && fetch; }; } && go install github.com/cplieger/deadset/v2/cmd/deadset) 2>&1 | tail -1
           failed=
           jq -e 'length > 0' <<<"$FOLDERS" >/dev/null
           for folder in $(jq -r '.[]' <<<"$FOLDERS"); do
