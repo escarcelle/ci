@@ -27,6 +27,9 @@ done <"$work/changes"
 git fetch -q origin '+refs/heads/data/refresh-*:refs/remotes/origin/data/refresh-*'
 branch=
 if [ -s "$work/changes" ]; then
+  # Somebody copies it into a shell with the command of the issue.
+  title=$(cat "$proposal/title")
+  [[ $title =~ ^[a-z]+(\([a-z0-9/-]+\))?:\ [A-Za-z0-9\ ,.:+_/-]{1,90}$ ]] || fail "The title $(code <<<"$title") has characters that have no place in one"
   while read -r file; do
     mkdir -p "$(dirname "$file")"
     cp "$proposal/files/$file" "$file"
@@ -38,17 +41,16 @@ if [ -s "$work/changes" ]; then
   done
   if [ -z "$branch" ]; then
     branch=data/refresh-$GITHUB_RUN_NUMBER
-    title=$(head -1 "$proposal/title" | cut -c1-100)
-    [ -n "$title" ] || fail 'The proposal has no title'
     # A character without width behind @ and #, so that the text names nobody and closes nothing.
     { printf '%s\n\n' "$title" && cat "$proposal/body.md"; } | sed 's/[@#]/&\xe2\x80\x8b/g' >"$work/message"
     git switch -q -c "$branch"
     git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -F "$work/message"
     git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push -q origin "$branch"
   fi
-  # shellcheck disable=SC2016 # Markdown
-  printf -- '- New data: %s. [See what changes](%s/%s/compare/%s...%s), then open the request with `gh pr create -R %s --base %s --head %s --fill`.\n' \
-    "$(head -1 "$proposal/title" | code)" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$branch" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$branch" >>"$work/lines"
+  slug=$GITHUB_REPOSITORY
+  # shellcheck disable=SC2016 # Markdown, and a command for somebody else's shell
+  printf -- '- New data: `%s`, [see what changes](%s/%s/compare/%s...%s). This opens the request: `gh pr create -R %s --base %s --head %s --title "%s" --body "$(gh api repos/%s/commits/%s --jq ".commit.message | sub(\"[^\\n]*\\n*\"; \"\")")"`\n' \
+    "$title" "$GITHUB_SERVER_URL" "$slug" "$GITHUB_REF_NAME" "$branch" "$slug" "$GITHUB_REF_NAME" "$branch" "$title" "$slug" "$branch" >>"$work/lines"
 fi
 # An older proposal that nobody opened is out of date.
 for old in $(git for-each-ref --format='%(refname:lstrip=3)' 'refs/remotes/origin/data/refresh-*'); do

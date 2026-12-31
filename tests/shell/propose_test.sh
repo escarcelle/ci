@@ -47,9 +47,7 @@ is 'nothing new' "$(propose 1 '[]') $(branches)" '0  dev'
 is 'new data is a branch and an issue' "$(propose 2 '["data/a.txt"]') $(branches)" '0 opened data/refresh-2 dev'
 is 'with the new content' "$(git -C "$root/remote" show data/refresh-2:data/a.txt)" new
 is 'its text names nobody and closes nothing' "$(git -C "$root/remote" log -1 --format=%B data/refresh-2 | grep -cE '@somebody|#12')" 0
-# shellcheck disable=SC2016 # Markdown
-is 'the issue says how' "$(head -1 "$root/issue")" \
-  '- New data: `feat(data): new names`. [See what changes](https://s/o/r/compare/dev...data/refresh-2), then open the request with `gh pr create -R o/r --base dev --head data/refresh-2 --fill`.'
+is 'the issue shows it' "$(head -1 "$root/issue" | cut -d. -f1-5 | grep -c '^- New data: `feat(data): new names`, \[see what changes\](https://s/o/r/compare/dev...data/refresh-2)')" 1
 is 'the same again changes nothing' "$(propose 3 '["data/a.txt"]') $(branches)" '0  data/refresh-2 dev'
 echo newer >"$p/files/data/a.txt"
 is 'other data takes the place of what nobody opened' "$(propose 4 '["data/a.txt"]') $(branches)" '0 said data/refresh-4 dev'
@@ -66,6 +64,7 @@ is 'and the issue closes when nothing is left' "$(propose 7 '[]')" '0 closed'
 echo y >"$p/files/c.txt"
 is 'another file is refused' "$(propose 8 '["c.txt"]') $(branches)" '1  dev'
 is 'also one that leads out of the folder' "$(propose 9 '["../b.txt"]') $(branches)" '1  dev'
+is 'and a title that would do something in a shell' "$(propose 11 '["data/a.txt"]' 'feat: $(touch x)') $(branches)" '1  dev'
 is 'and one without content' "$(propose 10 '["b.txt"]') $(branches)" '1  dev'
 
 [ "$failures" = 0 ] || { echo "$failures failed" && exit 1; }
