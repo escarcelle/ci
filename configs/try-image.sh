@@ -72,7 +72,9 @@ version() {
     echo '::warning::No program here reads BUILD_VERSION, so this image will not know its version'
     return 0
   fi
-  said=$(timeout 30 docker run --rm -e BUILD_VERSION=v0.0.1-tried "$image" version 2>&1) || true
+  # A server that does not know the word would start, so it has to end by itself.
+  said=$(timeout -k 5 30 docker run --rm -e BUILD_VERSION=v0.0.1-tried "$image" version 2>&1) \
+    || fail "started with the word \"version\", the image does not end well within 30 seconds, and says: ${said:-nothing}"
   case $said in
     *v0.0.1-tried*) echo 'it says its version' ;;
     *) fail "started with the word \"version\" and BUILD_VERSION=v0.0.1-tried, the image does not say it, but: ${said:-nothing}" ;;
