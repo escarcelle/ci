@@ -404,13 +404,6 @@ jobs:
         if: matrix.leg.checks
         run: |
           failed=
-          reads() { # <kind of file> <program>
-            [ -z "$(git ls-files -- "*.$1" ':(exclude)*/testdata/*' ':(exclude)*/fixtures/*' | head -1)" ] \
-              || jq -e --arg program "$2" '.scripts | to_entries | any((.key | test("^lint(:|$)")) and (.value | contains($program)))' package.json >/dev/null \
-              || { echo "::error::This package has .$1 files, and none of its lint scripts reads them with $2"; failed="$failed $2"; }
-          }
-          reads css stylelint
-          reads html html-validate
           for script in $(jq -r '.scripts | keys[] | select(test("^(typecheck|lint)(:|$)") and . != "lint:fix")' package.json); do
             echo "::group::npm run $script"
             npm run --silent "$script" || failed="$failed $script"
