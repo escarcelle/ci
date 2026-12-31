@@ -65,7 +65,7 @@ func next(r *repo, start string, rebuild bool) (versions, error) {
 		if p.Dir == "." {
 			first = start
 		}
-		t, made, err := r.testVersion(p, first, rebuild && (p.Image || len(r.sends(p, tag{}, "")) > 0))
+		t, made, err := r.testVersion(p, first, rebuild && p.Image)
 		if err != nil {
 			return v, err
 		}
@@ -95,6 +95,11 @@ func (r *repo) testVersion(p part, start string, anew bool) (t tag, made bool, e
 		return t, false, err
 	}
 	t, made = newest(here, p.prefix(), func(t tag) bool { return t.dev > 0 })
+	if !changed && !made {
+		if changed, err = r.owed(p); err != nil {
+			return t, false, err
+		}
+	}
 	begun := made && start == fmt.Sprintf("%d.0.0", t.v[0]) && t.v == [3]int{t.v[0], 0, 0}
 	if changed || anew || start != "" && !begun {
 		t, err = nextTag(r.tags, p, start)

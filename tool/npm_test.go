@@ -2,9 +2,27 @@ package main
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
+
+// npmHas stands in for npm. It has these packages and versions, and answers otherwise
+// for any other.
+func npmHas(t *testing.T, otherwise int, has ...string) {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !slices.Contains(has, strings.TrimPrefix(r.URL.Path, "/")) {
+			w.WriteHeader(otherwise)
+		}
+	}))
+	t.Cleanup(server.Close)
+	address, wait := npmjs, pause
+	t.Cleanup(func() { npmjs, pause = address, wait })
+	npmjs, pause = server.URL+"/", 0
+}
 
 const lib = `{"name": "@o/r", "repository": {"url": "git+https://github.com/o/r.git"}}`
 
@@ -27,7 +45,6 @@ func TestAPackageGoesOutWithTheModuleAroundIt(t *testing.T) {
 	h.want(npm(`["core/v1.0.0-dev.1","sse/v1.0.0-dev.1"]`, "sse/web", "@o/sse", "1.0.0-dev.1"), "number", dev)
 	h.git("tag", "sse/v1.0.0-dev.1")
 	h.git("tag", "core/v1.0.0-dev.1")
-	h.want(npm(`["sse/v1.0.0-dev.2"]`, "sse/web", "@o/sse", "1.0.0-dev.2"), "number", "-rebuild", dev)
 	h.want(npm("[]", "sse/web", "@o/sse", "1.0.0-dev.1"), "number", dev) // started again
 
 	for file, comes := range map[string]bool{
@@ -54,7 +71,6 @@ func TestAPackageThatStandsAloneHasNumbersOfItsOwn(t *testing.T) {
 	h.want(npm(`["v1.0.0-dev.1","pages/v1.0.0-dev.1"]`, ".", "@o/r", "1.0.0-dev.1", "pages", "@o/pages", "1.0.0-dev.1"), "number", dev)
 	h.git("tag", "v1.0.0-dev.1")
 	h.git("tag", "pages/v1.0.0-dev.1")
-	h.want(npm(`["v1.0.0-dev.2","pages/v1.0.0-dev.2"]`, ".", "@o/r", "1.0.0-dev.2", "pages", "@o/pages", "1.0.0-dev.2"), "number", "-rebuild", dev)
 	h.commit("pages/a.ts", "2")
 	h.want(npm(`["pages/v1.0.0-dev.2"]`, "pages", "@o/pages", "1.0.0-dev.2"), "number", dev)
 	h.git("checkout", "-q", "v1.0.0-dev.1")
@@ -95,6 +111,68 @@ func TestTheHighestStableVersionIsTheLatestOnNpm(t *testing.T) {
 	h.git("tag", "sub/v1.1.1")
 	h.commit("sub/package-lock.json", "2")
 	h.want(numbers("[]", ""), "number", "refs/heads/release/sub/1.1")
+}
+
+func TestAVersionThatNpmLacksIsMadeUpFor(t *testing.T) {
+	h := newHistory(t)
+	h.commit("go.mod", "module example.com/top\n", "a.go", "1", "sse/go.mod", root, "sse/a.go", "package a", "sse/web/go.mod", nested, "sse/web/package.json", `{"name": "@o/sse"}`)
+	h.git("tag", "v1.0.0-dev.1")
+	h.git("tag", "sse/v1.0.0-dev.1")
+	h.commit("a.go", "2")
+	h.git("tag", "v1.0.0-dev.2")
+
+	for name, c := range map[string]struct {
+		has  []string
+		want string
+	}{
+		"npm has it":                 {[]string{"@o/sse", "@o/sse/1.0.0-dev.1"}, numbers("[]", "")},
+		"npm lacks it":               {[]string{"@o/sse"}, npm(`["sse/v1.0.0-dev.2"]`, "sse/web", "@o/sse", "1.0.0-dev.2")},
+		"npm does not know its name": {nil, numbers("[]", "")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			npmHas(t, http.StatusNotFound, c.has...)
+			h.t = t
+			h.want(c.want, "number", dev)
+		})
+	}
+	npmHas(t, http.StatusBadGateway)
+	h.t = t
+	h.refused("an npm that does not answer", "number", dev)
+}
+
+func TestOnlyWhatReachesSomebodyMakesANumber(t *testing.T) {
+	h := newHistory(t)
+	const start = `{"name": "@o/r", "dependencies": {"a": "1"}, "devDependencies": {"b": "1"}, "overrides": {"b": "1"}}`
+	h.commit("package.json", start, "package-lock.json", "1", "pages/package.json", `{"name": "@o/pages", "scripts": {"prepack": "tsc"}, "devDependencies": {"b": "1"}}`, "pages/package-lock.json", "1")
+	h.git("tag", "v1.0.0-dev.1")
+	h.git("tag", "pages/v1.0.0-dev.1")
+	for name, c := range map[string]struct{ file, text, tags string }{
+		"a tool of a package that is source": {"package.json", strings.ReplaceAll(start, `"b": "1"`, `"b": "2"`), "[]"},
+		"its lock file":                      {"package-lock.json", "2", "[]"},
+		"what it needs":                      {"package.json", strings.Replace(start, `"a": "1"`, `"a": "2"`, 1), `["v1.0.0-dev.2"]`},
+		"a tool of a package that is built":  {"pages/package.json", `{"name": "@o/pages", "scripts": {"prepack": "tsc"}, "devDependencies": {"b": "2"}}`, `["pages/v1.0.0-dev.2"]`},
+		"the lock file of one that is built": {"pages/package-lock.json", "2", `["pages/v1.0.0-dev.2"]`},
+		"a text":                             {"README.md", "2", "[]"},
+	} {
+		h.git("checkout", "-q", "v1.0.0-dev.1")
+		h.commit(c.file, c.text)
+		if got, err := h.run("number", dev); err != nil || !strings.HasPrefix(got, "tags="+c.tags+"\n") {
+			t.Errorf("%s: %v, %q; want %s", name, err, got, c.tags)
+		}
+	}
+}
+
+func TestReleaseWaitsForAPackageNpmDoesNotKnow(t *testing.T) {
+	s := newShelf(t)
+	s.commit("go.mod", root, "a.go", "1", "web/package.json", `{"name": "@o/r"}`)
+	s.git("tag", "v1.0.0-dev.1")
+	if err := s.release("v1.0.0"); err == nil || !strings.HasPrefix(err.Error(), "@o/r is not on npm yet") || s.refs() != "" {
+		t.Errorf("%v, origin holds %q", err, s.refs())
+	}
+	npmHas(t, http.StatusNotFound, "@o/r")
+	if err := s.release("v1.0.0"); err != nil {
+		t.Error(err)
+	}
 }
 
 func TestAPackageThatCannotBeReadStopsTheRun(t *testing.T) {

@@ -34,7 +34,7 @@ func run(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	base := fs.String("base", "", "commit the change starts from; empty checks everything")
 	start := fs.String("start", "", "first number of a new main version, X.0.0, for the root part")
-	rebuild := fs.Bool("rebuild", false, "number the image and the npm packages although nothing changed")
+	rebuild := fs.Bool("rebuild", false, "number the image although nothing changed")
 	night := fs.Int64("run", 0, "number of the timed run that asks; 0 for one started by hand")
 	notes := fs.String("notes", "", "file with the text of the release page")
 	if err := fs.Parse(args[1:]); err != nil {
@@ -357,8 +357,7 @@ func (r *repo) shipped(p part, last tag) ([]string, error) {
 		if p.Whole {
 			return !r.ships(strings.TrimPrefix(f, ".github/")) || r.owner(f).Package
 		}
-		// npm never takes the lock file along.
-		return !r.ships(f) || !p.Image && (!r.holds(p, f) || path.Base(f) == lockFile)
+		return !r.ships(f) || !p.Image && (!r.holds(p, f) || r.onlyTools(last, f))
 	}), err
 }
 

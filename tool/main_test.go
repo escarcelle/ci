@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +18,7 @@ type history struct {
 
 func newHistory(t *testing.T) history {
 	t.Helper()
+	npmHas(t, http.StatusNotFound)
 	h := history{t, t.TempDir()}
 	h.git("init", "-q", "-b", "dev")
 	return h

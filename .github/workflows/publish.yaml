@@ -19,7 +19,7 @@ on:
         type: string
         default: ""
       rebuild:
-        description: Make a new image or npm package although no file changed.
+        description: Make a new image although no file changed.
         type: boolean
         default: false
 
@@ -182,7 +182,7 @@ jobs:
     needs: [plan, image, try, closed, packages]
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.work == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     concurrency:
       group: publish
       queue: max

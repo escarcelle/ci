@@ -78,12 +78,12 @@ Every folder whose `package.json` has a name and does not say `"private": true` 
 
 - The version in `package.json` does not count, leave it at `0.0.0`. The number and the commit (`gitHead`) are written into the package after it was packed.
 - `"repository"` has to be `{"type": "git", "url": "git+https://github.com/escarcelle/<repository>.git", "directory": "<folder>"}`, because npm compares it with the repository that publishes.
-- The package's own `prepack` runs, in a job that cannot publish anything.
+- The package's own `prepack` runs, in a job that cannot publish anything. Without one, a change to `devDependencies` or the lock file alone makes no new version.
 - Nobody has a key: npm asks GitHub which workflow of which repository this is ([trusted publishing](https://docs.npmjs.com/trusted-publishers)), and shows it on the page of each version.
 
 ### The first version of an npm package
 
-npm lets a workflow publish only a package that exists. Until then its part of the run is left out with a warning. An owner of the organisation makes it once, signed in at npm with the second factor:
+npm lets a workflow publish only a package that exists. Until then its part of the run is left out with a warning. An owner of the organisation makes it once, signed in at npm with the second factor. `npm trust` needs npm 11.15 or newer:
 
 ```sh
 mkdir first && cd first
@@ -92,7 +92,7 @@ npm publish --access public
 npm trust github @escarcelle/<package> --repo escarcelle/<repository> --file release.yaml --allow-publish
 ```
 
-The empty `0.0.0` stays `@latest` until the first stable version, so nobody gets a test version without asking for `@dev`. The entry of the last line ends by itself when it is not used within two days, so start `release.yaml` right after it, by hand and with `rebuild`.
+The empty `0.0.0` stays `@latest` until the first stable version, so nobody gets a test version without asking for `@dev`. The entry of the last line ends by itself when it is not used within two days, so start `release.yaml` by hand right after it. Any later run notices as well that npm lacks the newest version of a package, and makes the next one.
 
 ### Programs to download
 

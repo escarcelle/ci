@@ -103,6 +103,7 @@ func (r *repo) ready(t tag, p part, from, repository, commit string) error {
 		func() error { return r.absent(t) },
 		func() error { return r.noTestParts(p) },
 		func() error { return addressed(p.Module, repository) },
+		func() error { return r.known(p, t) },
 		func() error { return green(repository, commit) },
 		func() error { return proven(repository, from, commit) },
 		func() error { return scanned(repository, from) },

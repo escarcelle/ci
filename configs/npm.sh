@@ -18,6 +18,7 @@ ask() { # ask <address>: prints the status, the answer lies in $work/answer
 
 while IFS=$'\t' read -r dir name version tag; do
   address=${name/\//%2f}
+  file=$(tr / - <<<"${name#@}")-$version.tgz
   case $(ask "$address/$version") in
     200)
       commit=$(jq -r .gitHead "$work/answer")
@@ -26,7 +27,12 @@ while IFS=$'\t' read -r dir name version tag; do
         exit 1
       }
       echo "$name $version is on npm already"
-      curl -sS --fail --retry 7 --retry-max-time 150 --retry-all-errors -o "$(tr / - <<<"${name#@}")-$version.tgz" "$(jq -r .dist.tarball "$work/answer")"
+      sum=$(jq -r .dist.integrity "$work/answer")
+      curl -sS --fail --retry 7 --retry-max-time 150 --retry-all-errors -o "$file" "$(jq -r .dist.tarball "$work/answer")"
+      [ "sha512-$(openssl dgst -sha512 -binary "$file" | base64 -w0)" = "$sum" ] || {
+        echo "::error::The file npm has of $name $version is not the one it was given"
+        exit 1
+      }
       continue
       ;;
     404) ;;
@@ -38,7 +44,8 @@ while IFS=$'\t' read -r dir name version tag; do
   case $(ask "$address") in
     200) ;;
     404)
-      echo "::warning title=Not on npm::$name does not exist there yet. An owner makes it once by hand, see 'The first version of an npm package' in the README of escarcelle/ci"
+      echo "::$([ "$tag" = dev ] && echo warning || echo error) title=Not on npm::$name does not exist there yet. An owner makes it once by hand, see 'The first version of an npm package' in the README of escarcelle/ci"
+      [ "$tag" = dev ] || exit 1
       continue
       ;;
     *)
@@ -46,11 +53,30 @@ while IFS=$'\t' read -r dir name version tag; do
       exit 1
       ;;
   esac
-  rm -rf "$work/package"
-  tar -xzf "$from/$dir/package.tgz" -C "$work"
-  jq --arg version "$version" --arg commit "$GITHUB_SHA" '.version = $version | .gitHead = $commit' "$work/package/package.json" >"$work/numbered"
-  mv "$work/numbered" "$work/package/package.json"
-  file=$(tr / - <<<"${name#@}")-$version.tgz
-  tar -C "$work" --sort=name --owner=0 --group=0 --numeric-owner --mtime=1985-10-26T08:15Z -czf "$file" package
+  # It was packed where tools of others run. A link in it could lead this job to write
+  # somewhere else, and its package.json could name another package or another registry.
+  packed=$from/$dir/package.tgz
+  tar -tvzf "$packed" >"$work/list"
+  if grep -v '^-' "$work/list"; then
+    echo "::error::The package made of $name holds something other than files"
+    exit 1
+  fi
+  rm -rf "$work/in"
+  mkdir "$work/in"
+  tar -xzf "$packed" -C "$work/in" package
+  [ "$(jq -r .name "$work/in/package/package.json")" = "$name" ] || {
+    echo "::error::The package made of $name has another name"
+    exit 1
+  }
+  jq --arg version "$version" --arg commit "$GITHUB_SHA" 'del(.publishConfig, .tag) | .version = $version | .gitHead = $commit' "$work/in/package/package.json" >"$work/numbered"
+  mv "$work/numbered" "$work/in/package/package.json"
+  tar -C "$work/in" --sort=name --owner=0 --group=0 --numeric-owner --mtime=1985-10-26T08:15Z -czf "$file" package
   npm publish "./$file" --registry "$registry" --access public --tag "$tag" --ignore-scripts </dev/null
+  # npm looks through a new version before it shows it. Until then the next run, which waits
+  # for this one, would take it for missing.
+  for _ in {1..30}; do
+    [ "$(ask "$address/$version")" != 200 ] || continue 2
+    sleep "${PAUSE:-20}"
+  done
+  echo "::warning title=Not seen on npm yet::$name $version was sent, and npm does not show it after ten minutes"
 done < <(jq -r '.[] | [.dir, .name, .version, .tag] | @tsv' <<<"$PACKAGES")
