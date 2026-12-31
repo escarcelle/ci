@@ -503,5 +503,5 @@ jobs:
           cp "$PROOF" "$RUNNER_TEMP/programs/attestation-programs.jsonl"
           gh release upload "$VERSION" --clobber "$RUNNER_TEMP"/programs/*
           # Asked now, because a newer version can have come while this one was repaired.
-          latest=$("$CITOOL" number "$GITHUB_REF" | sed -n 's/^latest=//p')
-          gh release edit "$VERSION" --draft=false --latest="${latest:?}"
+          latest=$("$CITOOL" latest "$VERSION")
+          gh release edit "$VERSION" --draft=false --latest="$latest"

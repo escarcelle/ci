@@ -253,6 +253,25 @@ func (v *versions) place(r *repo, p part, t tag) error {
 	return nil
 }
 
+// latest says whether the stable version name is the highest there is, whatever branch it
+// came from and whatever came after it.
+func latest(r *repo, name string, out io.Writer) error {
+	t, ok := parseTag(name)
+	if !ok || t.dev > 0 {
+		return fmt.Errorf("%q is no stable version", name)
+	}
+	p, err := r.part(t.prefix)
+	if err != nil {
+		return err
+	}
+	var v versions
+	if placeErr := v.place(r, p, t); placeErr != nil {
+		return placeErr
+	}
+	_, err = fmt.Fprintln(out, v.latest)
+	return err
+}
+
 func (r *repo) part(prefix string) (part, error) {
 	i := slices.IndexFunc(r.parts, func(p part) bool { return p.published() && p.prefix() == prefix })
 	if i < 0 {

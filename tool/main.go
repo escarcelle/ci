@@ -1,6 +1,7 @@
 // Command citool answers what the workflows ask about a repository: which parts
 // did a change touch (plan), what is due tonight (days), does it keep our own rules
-// (house), and which versions does this commit bring (number).
+// (house), which versions does this commit bring (number), and is a version the
+// highest one (latest).
 // With release an agent checks a commit and makes its stable version.
 package main
 
@@ -29,7 +30,7 @@ func main() {
 
 func run(args []string, out io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: citool plan [-base commit] | days [-run id] <owner/name> | house [-base commit] <owner/name> | number [-start X.0.0] [-rebuild] <full ref> | release -notes file <tag>")
+		return errors.New("usage: citool plan [-base commit] | days [-run id] <owner/name> | house [-base commit] <owner/name> | number [-start X.0.0] [-rebuild] <full ref> | latest <tag> | release -notes file <tag>")
 	}
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	base := fs.String("base", "", "commit the change starts from; empty checks everything")
@@ -57,6 +58,8 @@ func run(args []string, out io.Writer) error {
 			return err
 		}
 		return v.write(out)
+	case "latest":
+		return latest(r, fs.Arg(0), out)
 	case "release":
 		return release(r, fs.Arg(0), *notes, out)
 	}
