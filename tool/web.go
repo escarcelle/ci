@@ -75,7 +75,7 @@ func (r *repo) webPackage(dir string) (webPackage, error) {
 	if err = json.Unmarshal(b, &p); err != nil || len(p.Scripts) == 0 {
 		return p, err
 	}
-	if !slices.Contains(r.files, path.Join(dir, "package-lock.json")) {
+	if !slices.Contains(r.files, path.Join(dir, lockFile)) {
 		return p, errors.New("a package needs its package-lock.json beside it")
 	}
 	styles := slices.ContainsFunc(r.files, func(f string) bool {

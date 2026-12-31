@@ -1,0 +1,102 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+)
+
+const lib = `{"name": "@o/r", "repository": {"url": "git+https://github.com/o/r.git"}}`
+
+// npm is the answer for test versions, with the packages that go out: folder, name, version.
+func npm(tags string, packages ...string) string { return with(numbers(tags, ""), "dev", packages...) }
+
+func with(answer, name string, packages ...string) string {
+	var all []string
+	for i := 0; i < len(packages); i += 3 {
+		all = append(all, fmt.Sprintf(`{"dir":%q,"name":%q,"version":%q,"tag":%q}`, packages[i], packages[i+1], packages[i+2], name))
+	}
+	answer = strings.Replace(answer, "packages=[]", "packages=["+strings.Join(all, ",")+"]", 1)
+	return strings.Replace(answer, "work=false", "work=true", 1)
+}
+
+func TestAPackageGoesOutWithTheModuleAroundIt(t *testing.T) {
+	h := newHistory(t)
+	h.commit("sse/go.mod", root, "sse/a.go", "package a", "sse/web/go.mod", nested, "sse/web/package.json", `{"name": "@o/sse"}`, "sse/web/src/a.ts", "1",
+		"core/go.mod", "module example.com/core\n", "core/a.go", "package core")
+	h.want(npm(`["core/v1.0.0-dev.1","sse/v1.0.0-dev.1"]`, "sse/web", "@o/sse", "1.0.0-dev.1"), "number", dev)
+	h.git("tag", "sse/v1.0.0-dev.1")
+	h.git("tag", "core/v1.0.0-dev.1")
+	h.want(npm("[]", "sse/web", "@o/sse", "1.0.0-dev.1"), "number", dev) // started again
+
+	for file, comes := range map[string]bool{
+		"sse/web/src/a.ts": true, "sse/a.go": true, "sse/web/src/a.test.ts": false, "sse/web/package-lock.json": false, "sse/web/README.md": false, "core/a.go": false,
+	} {
+		h.git("checkout", "-q", "sse/v1.0.0-dev.1")
+		h.commit(file, "2")
+		got, err := h.run("number", dev)
+		if err != nil || strings.Contains(got, `"sse/v1.0.0-dev.2"`) != comes || strings.Contains(got, `"version":"1.0.0-dev.2"`) != comes {
+			t.Errorf("after a change to %s: %v\n%s", file, err, got)
+		}
+	}
+}
+
+func TestAPackageGoesOutWithTheImage(t *testing.T) {
+	h := newHistory(t)
+	h.commit("go.mod", root, "a.go", "1", "Dockerfile", "1", "page/package.json", `{"name": "@o/page"}`, "static-src/package.json", `{"name": "own", "private": true}`)
+	h.want(with(numbers(`["v1.0.0-dev.1"]`, "v1.0.0-dev.1"), "dev", "page", "@o/page", "1.0.0-dev.1"), "number", dev)
+}
+
+func TestAPackageThatStandsAloneHasNumbersOfItsOwn(t *testing.T) {
+	h := newHistory(t)
+	h.commit("package.json", lib, "src/a.ts", "1", "pages/package.json", `{"name": "@o/pages"}`, "pages/a.ts", "1", "testdata/x/package.json", `{"name": "x"}`)
+	h.want(npm(`["v1.0.0-dev.1","pages/v1.0.0-dev.1"]`, ".", "@o/r", "1.0.0-dev.1", "pages", "@o/pages", "1.0.0-dev.1"), "number", dev)
+	h.git("tag", "v1.0.0-dev.1")
+	h.git("tag", "pages/v1.0.0-dev.1")
+	h.commit("pages/a.ts", "2")
+	h.want(npm(`["pages/v1.0.0-dev.2"]`, "pages", "@o/pages", "1.0.0-dev.2"), "number", dev)
+	h.git("checkout", "-q", "v1.0.0-dev.1")
+	h.commit("src/a.ts", "2")
+	h.want(npm(`["v1.0.0-dev.2"]`, ".", "@o/r", "1.0.0-dev.2"), "number", dev)
+	h.want(npm(`["v2.0.0-dev.1"]`, ".", "@o/r", "2.0.0-dev.1"), "number", "-start", "2.0.0", dev)
+}
+
+func TestAPackageInARepositoryOfWorkflowsDoesNotCountForTheWhole(t *testing.T) {
+	h := newHistory(t)
+	h.commit(".github/workflows/a.yaml", "1", "tool/go.mod", "module tool\n", "tool/a.go", "package main", "packages/p/package.json", `{"name": "@o/p"}`)
+	h.want(npm(`["v1.0.0-dev.1","packages/p/v1.0.0-dev.1"]`, "packages/p", "@o/p", "1.0.0-dev.1"), "number", dev)
+	h.git("tag", "v1.0.0-dev.1")
+	h.git("tag", "packages/p/v1.0.0-dev.1")
+	h.commit("packages/p/a.js", "1")
+	h.want(npm(`["packages/p/v1.0.0-dev.2"]`, "packages/p", "@o/p", "1.0.0-dev.2"), "number", dev)
+	h.git("checkout", "-q", "v1.0.0-dev.1")
+	h.commit("tool/a.go", "package main\n")
+	h.want(npm(`["v1.0.0-dev.2"]`), "number", dev)
+}
+
+func TestTheHighestStableVersionIsTheLatestOnNpm(t *testing.T) {
+	h := newHistory(t)
+	h.commit("sub/package.json", `{"name": "@o/sub"}`, "sub/a.ts", "1")
+	h.git("tag", "sub/v1.0.0-dev.1")
+	h.git("tag", "sub/v1.0.0")
+	h.want(with(stable("[]", "", "", "", "sub/v1.0.0", "", false), "latest", "sub", "@o/sub", "1.0.0"), "number", "refs/tags/sub/v1.0.0")
+	h.git("branch", "old")
+	h.commit("sub/a.ts", "2")
+	h.git("tag", "sub/v1.1.0-dev.1")
+	h.git("tag", "sub/v1.1.0")
+	h.git("checkout", "-q", "old")
+	h.want(with(stable("[]", "", "", "", "sub/v1.0.0", "", false), "release-1.0", "sub", "@o/sub", "1.0.0"), "number", "refs/tags/sub/v1.0.0")
+
+	h.git("checkout", "-q", "dev")
+	h.commit("sub/package.json", `{"name": "@o/sub", "dependencies": {"x": "2"}}`)
+	h.want(with(stable(`["sub/v1.1.1"]`, "", "", "", "sub/v1.1.1", "sub/v1.1.0", false), "latest", "sub", "@o/sub", "1.1.1"), "number", "refs/heads/release/sub/1.1")
+	h.git("tag", "sub/v1.1.1")
+	h.commit("sub/package-lock.json", "2")
+	h.want(numbers("[]", ""), "number", "refs/heads/release/sub/1.1")
+}
+
+func TestAPackageThatCannotBeReadStopsTheRun(t *testing.T) {
+	h := newHistory(t)
+	h.commit("package.json", "{")
+	h.refused("a broken package.json", "number", dev)
+}

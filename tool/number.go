@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"path"
@@ -20,12 +21,17 @@ type versions struct {
 	stable   string   // the stable version, empty for test versions
 	previous string   // the stable version before it, where the list of changes begins
 	latest   bool     // stable is the highest there is
+	packages []sent   // what npm gets
 }
 
 func (v versions) write(out io.Writer) error {
-	_, err := fmt.Fprintf(out, "tags=%s\nimage=%s\nnames=%s\nfrom=%s\nstable=%s\nprevious=%s\nlatest=%t\nbuild=%t\nwork=%t\n",
-		list(v.tags), v.image, strings.Join(v.names, " "), v.from, v.stable, v.previous, v.latest,
-		v.image != "" && v.from == "", len(v.tags) > 0 || v.image != "" || v.stable != "")
+	packages, err := json.Marshal(append([]sent{}, v.packages...))
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "tags=%s\nimage=%s\nnames=%s\nfrom=%s\nstable=%s\nprevious=%s\nlatest=%t\npackages=%s\nbuild=%t\nwork=%t\n",
+		list(v.tags), v.image, strings.Join(v.names, " "), v.from, v.stable, v.previous, v.latest, packages,
+		v.image != "" && v.from == "", len(v.tags) > 0 || v.image != "" || v.stable != "" || len(v.packages) > 0)
 	return err
 }
 
@@ -72,6 +78,7 @@ func next(r *repo, start string, rebuild bool) (versions, error) {
 		if p.Image {
 			v.image, v.names = t.String(), []string{trunk}
 		}
+		v.packages = append(v.packages, r.sends(p, t, trunk)...)
 	}
 	return v, nil
 }
@@ -124,7 +131,7 @@ func ofTag(r *repo, t tag) (versions, error) {
 		if len(on) == 0 {
 			return v, fmt.Errorf("a patch comes from %s, where this commit is not", line(t))
 		}
-		err = v.place(r, t)
+		err = v.place(r, p, t)
 		return v, err
 	}
 	here, err := r.here()
@@ -138,7 +145,7 @@ func ofTag(r *repo, t tag) (versions, error) {
 	if p.Image {
 		v.from = test.String()
 	}
-	err = v.place(r, t)
+	err = v.place(r, p, t)
 	return v, err
 }
 
@@ -172,7 +179,7 @@ func patch(r *repo, name string, rebuild bool) (versions, error) {
 	if p.Image {
 		v.image = v.stable
 	}
-	err = v.place(r, n)
+	err = v.place(r, p, n)
 	return v, err
 }
 
@@ -203,12 +210,12 @@ func (r *repo) nextPatch(p part, t tag, anew bool) (n tag, made bool, err error)
 }
 
 func notDependency(f string) bool {
-	return !slices.Contains([]string{goMod, "go.sum", packageJSON, "package-lock.json", "Dockerfile"}, path.Base(f))
+	return !slices.Contains([]string{goMod, "go.sum", packageJSON, lockFile, "Dockerfile"}, path.Base(f))
 }
 
-// place fills in what stands before t, and which names t takes over: vX.Y, vX
-// and latest belong to the highest version each of them can mean.
-func (v *versions) place(r *repo, t tag) error {
+// place fills in what stands before the version t of p, and which names t takes over:
+// vX.Y, vX and latest belong to the highest version each of them can mean.
+func (v *versions) place(r *repo, p part, t tag) error {
 	names, err := r.git("tag", "--list")
 	if err != nil {
 		return err
@@ -223,6 +230,11 @@ func (v *versions) place(r *repo, t tag) error {
 		return !ok || compare(t, top) >= 0
 	}
 	v.latest = highest(0) && t.prefix == "" // GitHub shows one release as the latest
+	name := "latest"
+	if !highest(0) {
+		name = fmt.Sprintf("release-%d.%d", t.v[0], t.v[1]) // npm refuses v1.2 as a name
+	}
+	v.packages = r.sends(p, t, name)
 	if v.image == "" {
 		return nil
 	}
