@@ -166,7 +166,7 @@ jobs:
             0) [ -z "$open" ] || gh issue close "$open" --comment "Every link works: $RUN" ;;
             2)
               {
-                echo 'These links to other pages lead nowhere. Give each its new address, or take it out.'
+                printf 'These links to other pages lead nowhere. Give each its new address, or take it out.\n\n'
                 sed -n '/^### /,$p' "$RUNNER_TEMP/out/links.md"
                 # shellcheck disable=SC2016 # Markdown
                 printf '\n`curl -sSIL <address>` shows what a page answers. Found by %s. This closes by itself when the next look finds none. That is in a month, or when somebody starts the workflow CI by hand.\n' "$RUN"
