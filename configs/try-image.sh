@@ -56,6 +56,11 @@ licences() (
       <(cut -d' ' -f1,2 "$t/APK-MANIFEST" | LC_ALL=C sort))
     [ -z "$differ" ] || fail "APK-MANIFEST and the installed packages differ (left: not listed, right: not installed):
 $differ"
+    # The repository keeps the names too, so that somebody hears of each package that comes or goes.
+    [ -f licenses/APK-MANIFEST ] || fail 'the repository has no licenses/APK-MANIFEST, a list with the names of the packages in its image'
+    differ=$(LC_ALL=C comm -3 <(awk 'NF {print $1}' licenses/APK-MANIFEST | LC_ALL=C sort -u) <(sed -n 's/^P://p' "$work/apk" | LC_ALL=C sort -u))
+    [ -z "$differ" ] || fail "licenses/APK-MANIFEST and the packages of the image differ (left: gone from the image, right: new in it):
+$differ"
     while read -r p; do
       [ -n "$(find "$t/$p" -type f -size +0 -print -quit 2>/dev/null)" ] || fail "the image lacks the licence text of Alpine's $p"
     done < <(sed -n 's/^o://p' "$work/apk" | sort -u)
