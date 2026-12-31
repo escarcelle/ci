@@ -39,7 +39,8 @@ func (v versions) write(out io.Writer) error {
 // HEAD carries already is named again, so a run started a second time finishes
 // what the first one left.
 func number(r *repo, ref, start string, rebuild bool) (versions, error) {
-	if ref == "refs/heads/"+trunk {
+	// A repository whose own releases are no versions, such as a map with a date, works on main.
+	if ref == "refs/heads/"+trunk || ref == "refs/heads/main" {
 		return next(r, start, rebuild)
 	}
 	if start != "" {

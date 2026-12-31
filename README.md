@@ -81,7 +81,9 @@ This repository looks at all public ones from outside, with `settings/look.sh`, 
 | the tag `v1.2.0` | the stable version. The image that ran as the test version gets its number and the names `:v1.2.0`, `:v1.2`, `:v1` and `:latest`. It is not built again: every layer stays the same. An npm package is `@latest` |
 | `release/1.2` | the next patch, such as `v1.2.1`, when only dependencies changed. Any other change waits for a tag |
 
-The branch `main` points to the newest stable version of the repository, so that links and saved scripts find it. Nobody works on it. A repository whose versions are all those of folders has no `main`.
+**A repository with no versions, or with releases of its own that carry a date,** works on `main` and has no `dev`. In its `ci.yaml` and `release.yaml`, `main` stands where others have `dev`. It needs `release.yaml` only for a part that gets numbers here, such as a library in a folder. A Go module at the top that is only a program for the repository itself gets none when its path has no point in it (`module animap`).
+
+In every other repository the branch `main` points to the newest stable version of the repository, so that links and saved scripts find it. Nobody works on it. A repository whose versions are all those of folders has no `main`.
 
 The release page of a stable version begins with the text of `notes.md`. It lists every Go module and Linux package whose version changed, with the old and the new one, and for an image the serious known holes of the version before that it closes, as found on amd64. The merged requests follow, without those of the kinds `chore`, `ci`, `docs`, `style` and `test`, unless a `!` marks one as a break. It also holds the repository's dashboards, alert rules and API document, each with a `.sha256` file beside it, the programs it offers, and for an image the list of all its parts on amd64, `sbom.spdx.json`. For an image, `attestation.jsonl` is GitHub's proof where the image and these files come from. For an npm package the page holds the file npm has, with the same proof.
 

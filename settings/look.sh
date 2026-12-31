@@ -174,7 +174,8 @@ look() {
   [ "$(jq '.topics | index("sandbox")' about)" = null ] || return 0
   [ "$(jq -c '[.has_issues, .has_wiki, .has_projects, .has_discussions]' about)" = '[true,false,false,false]' ] \
     || say "it has a wiki, projects or discussions, or no issues. \`settings/apply.sh $repository\` sets it as elsewhere"
-  [ "$(jq -r .default_branch about)" = dev ] || say "people see the branch \`$(jq -r .default_branch about)\` first, and not \`dev\`"
+  # A repository without versions, or with some of its own, has no dev and works on main.
+  [ "$(jq -r .default_branch about)" = dev ] || ! there branches/dev || say "people see the branch \`$(jq -r .default_branch about)\` first, and not \`dev\`"
   get private-vulnerability-reporting >reports
   [ "$(jq .enabled reports)" = true ] || say "nobody can report a hole in private. \`settings/apply.sh $repository\` switches it on"
   get "branches/$(jq -r .default_branch about)" >branch
