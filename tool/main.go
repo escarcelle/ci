@@ -1,6 +1,7 @@
 // Command citool answers what the workflows ask about a repository: which parts
 // did a change touch (plan), what is due tonight (days), does it keep our own rules
-// (house), and which versions does this commit bring (number).
+// (house), which versions does this commit bring (number), and is a version the
+// highest one (latest).
 // With release an agent checks a commit and makes its stable version.
 package main
 
@@ -29,7 +30,7 @@ func main() {
 
 func run(args []string, out io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: citool plan [-base commit] | days [-run id] <owner/name> | house [-base commit] <owner/name> | number [-start X.0.0] [-rebuild] <full ref> | release -notes file <tag>")
+		return errors.New("usage: citool plan [-base commit] | days [-run id] <owner/name> | house [-base commit] <owner/name> | number [-start X.0.0] [-rebuild] <full ref> | latest <tag> | release -notes file <tag>")
 	}
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	base := fs.String("base", "", "commit the change starts from; empty checks everything")
@@ -57,6 +58,8 @@ func run(args []string, out io.Writer) error {
 			return err
 		}
 		return v.write(out)
+	case "latest":
+		return latest(r, fs.Arg(0), out)
 	case "release":
 		return release(r, fs.Arg(0), *notes, out)
 	}
@@ -67,11 +70,14 @@ const goMod = "go.mod"
 
 // repo is what the working tree and its tags hold.
 type repo struct {
-	dir   string
-	files []string
-	parts []part
-	npm   map[string]npmPackage // by folder
-	tags  []tag
+	dir     string
+	files   []string
+	parts   []part
+	npm     map[string]npmPackage // by folder
+	tags    []tag                 // the versions that count
+	taken   []tag                 // every number there is
+	old     map[string]bool
+	carried []string // every pattern of a //go:embed
 }
 
 // part is a directory that gets versions of its own: a Go module, the root with
@@ -89,8 +95,11 @@ type part struct {
 // published is false for a tool of the repository.
 func (p part) published() bool { return p.Image || p.Whole || p.Package || p.library() }
 
-// library is a Go module others can ask for. That of a tool has a path without a dot.
-func (p part) library() bool { return p.Code && strings.Contains(p.Module, ".") }
+// library is a Go module others can ask for. That of a tool has a path without a dot, and
+// one below a folder internal can be used by nobody outside.
+func (p part) library() bool {
+	return p.Code && strings.Contains(p.Module, ".") && !strings.Contains(p.Module+"/", "/internal/")
+}
 
 func (p part) prefix() string {
 	if p.Dir == "." {
@@ -134,14 +143,70 @@ func load(dir string) (*repo, error) {
 	if packErr := r.loadPackages(); packErr != nil {
 		return nil, packErr
 	}
-	r.tags, err = r.versions()
+	if nameErr := r.renamed(); nameErr != nil {
+		return nil, nameErr
+	}
+	r.tags, err = r.versions("--merged", "HEAD")
 	return r, err
 }
 
-// versions are the tags in HEAD's history that name a version.
-func (r *repo) versions() ([]tag, error) {
-	names, err := r.git("tag", "--merged", "HEAD")
-	return parseTags(names), err
+// versions are the tags that name a version and count, those in HEAD's history alone with
+// "--merged", "HEAD".
+func (r *repo) versions(where ...string) ([]tag, error) {
+	names, err := r.git(append([]string{"tag"}, where...)...)
+	return slices.DeleteFunc(parseTags(names), func(t tag) bool { return r.old[t.name] }), err
+}
+
+var major = regexp.MustCompile(`/v\d+$`)
+
+// renamed finds the versions that a part had under another name. A Go module has the name
+// its go.mod gives it, everything else that of the repository, whose address is in the
+// NOTICE. So the count begins again with the commit that brings the new name.
+func (r *repo) renamed() error {
+	names, err := r.git("tag")
+	if err != nil {
+		return err
+	}
+	r.taken, r.old = parseTags(names), map[string]bool{}
+	notice, err := r.read(noticeFile)
+	if err != nil {
+		return err
+	}
+	address := regexp.MustCompile(`(?m)^https://github\.com/\S+$`).FindString(string(notice))
+	for _, p := range r.parts {
+		file, line := noticeFile, regexp.QuoteMeta(address)
+		if p.library() && !p.Image {
+			file, line = path.Join(p.Dir, goMod), `module "?`+regexp.QuoteMeta(major.ReplaceAllString(p.Module, ""))+`(/v[0-9]+)?"?`
+		} else if address == "" {
+			continue
+		}
+		if err := r.keep(p, file, line); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// keep marks each version of p as old in which no line of file is this one.
+func (r *repo) keep(p part, file, line string) error {
+	var names []string
+	for _, t := range r.taken {
+		if t.prefix == p.prefix() {
+			names = append(names, t.name)
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	same, err := r.git(slices.Concat([]string{"grep", "--files-with-matches", "--extended-regexp", "-e", "^" + line + "$"}, names, []string{"--", file})...)
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		err = nil // in none of them
+	}
+	for _, name := range names {
+		r.old[name] = !slices.Contains(same, name+":"+file)
+	}
+	return err
 }
 
 func modulePath(gomod string) string {
@@ -311,10 +376,16 @@ func (r *repo) ships(f string) bool {
 var embed = regexp.MustCompile(`(?m)^[ \t]*//go:embed (.+)$`)
 
 func (r *repo) embedded(f string) bool {
-	return slices.ContainsFunc(r.files, func(source string) bool {
-		// A pattern may also name a folder above f.
+	if r.carried == nil {
+		r.carried = []string{}
+		for _, source := range r.files {
+			r.carried = append(r.carried, r.embeds(source)...)
+		}
+	}
+	return slices.ContainsFunc(r.carried, func(pattern string) bool {
+		// It may also name a folder above f.
 		for name := f; name != "."; name = path.Dir(name) {
-			if slices.ContainsFunc(r.embeds(source), func(pattern string) bool { ok, _ := path.Match(pattern, name); return ok }) {
+			if ok, _ := path.Match(pattern, name); ok {
 				return true
 			}
 		}
@@ -364,9 +435,9 @@ func (r *repo) shipped(p part, last tag) ([]string, error) {
 // nextTag numbers the next test version of p. After the stable 1.2.0 it is
 // 1.3.0-dev.1, before the first stable version 1.0.0-dev.1. A patch belongs to
 // the release branch and never comes from here.
-func nextTag(tags []tag, p part, start string) (tag, error) {
+func (r *repo) nextTag(p part, start string) (tag, error) {
 	n := tag{prefix: p.prefix(), v: [3]int{max(pathMajor(p.Module), 1), 0, 0}}
-	if t, ok := newest(tags, n.prefix, nil); ok {
+	if t, ok := newest(r.tags, n.prefix, nil); ok {
 		v := t.v
 		if t.dev == 0 {
 			v = [3]int{t.v[0], t.v[1] + 1, 0}
@@ -383,13 +454,29 @@ func nextTag(tags []tag, p part, start string) (tag, error) {
 	if p.Module != "" && !p.Image && max(pathMajor(p.Module), 1) != n.v[0] {
 		return n, fmt.Errorf("%s: the module path %s does not fit version %d", p.Dir, p.Module, n.v[0])
 	}
-	for _, t := range tags {
+	return r.free(n)
+}
+
+// free gives n the next test number that nobody has. One that is taken is never made
+// again, even when it does not count any more.
+func (r *repo) free(n tag) (tag, error) {
+	for _, t := range r.taken {
 		if t.prefix == n.prefix && t.v == n.v {
 			n.dev = max(n.dev, t.dev)
 		}
 	}
 	n.dev++
-	return n, nil
+	return n, r.inTheWay(n)
+}
+
+// inTheWay names a stable version of an earlier name whose number n would need.
+func (r *repo) inTheWay(n tag) error {
+	for _, t := range r.taken {
+		if r.old[t.name] && t.prefix == n.prefix && t.v == n.v && t.dev == 0 {
+			return fmt.Errorf("%s is out already, under the name before this one: rename it and what follows it to legacy/%s and so on", t, t)
+		}
+	}
+	return nil
 }
 
 // pathMajor is N of a module path that ends in /vN, 0 without one.
