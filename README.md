@@ -22,7 +22,7 @@ Two things wait for the night, or for a run that somebody starts by hand, becaus
 | Shell scripts and `tests/image-smoke.conf` | shellcheck, shfmt, and `tests/shell/run.sh` where there is one |
 | `renovate.json`, also in `.github/` | Renovate's own check of its settings |
 | Python scripts, with every change | ruff with its usual rules, or those of a `ruff.toml` in the repository |
-| `Dockerfile` | hadolint, a build, the repository's own tests of the image, and a search for passwords in it. A serious hole that the request brings into the image is a warning |
+| `Dockerfile`, and those in `images/` | hadolint, a build, the repository's own tests of the image, and a search for passwords in it. A serious hole that the request brings into the image is a warning |
 | `alerts/`, `docs/monitoring.md` and `grafana-dashboard*.json` | promtool with its tests, lokitool, whether the page lists exactly the alerts there are, and [the dashboard check](https://github.com/cplieger/ci/blob/main/docs/workflows.md#the-dashboard-check) |
 | Markdown, with every change | markdownlint, and lychee for the links inside the repository |
 
@@ -88,6 +88,29 @@ This repository looks at all public ones from outside, with `settings/look.sh`, 
 In every other repository the branch `main` points to the newest stable version of the repository, so that links and saved scripts find it. Nobody works on it. A repository whose versions are all those of folders has no `main`.
 
 The release page of a stable version begins with the text of `notes.md`. It lists every Go module and Linux package whose version changed, with the old and the new one, and for an image the serious known holes of the version before that it closes, as found on amd64. The merged requests follow, without those of the kinds `chore`, `ci`, `docs`, `style` and `test`, unless a `!` marks one as a break. It also holds the repository's dashboards, alert rules and API document, each with a `.sha256` file beside it, the programs it offers, and for an image the list of all its parts on amd64, `sbom.spdx.json`. For an image, `attestation.jsonl` is GitHub's proof where the image and these files come from. For an npm package the page holds the file npm has, with the same proof.
+
+### Several images
+
+A repository can have more images than the one at its top. Each is a folder `images/<name>` with a `Dockerfile`, and is published as `ghcr.io/escarcelle/<repository>-<name>`, with the same number and the same names as the one at the top. `docker-bake.hcl` at the top, [Docker's own file](https://docs.docker.com/build/bake/) for this, has a target of the same name for each, and says what builds on what:
+
+```hcl
+group "default" {
+  targets = ["base", "build"]
+}
+
+target "base" {
+  dockerfile = "images/base/Dockerfile"
+}
+
+target "build" {
+  dockerfile = "images/build/Dockerfile"
+  contexts   = { "ghcr.io/escarcelle/<repository>-base:dev" = "target:base" }
+}
+```
+
+The `Dockerfile` of `build` begins with `FROM ghcr.io/escarcelle/<repository>-base:dev`, and gets the `base` of its own commit. Up to three images can build on each other.
+
+`tests/images-test.sh` runs the tests that start them. It finds every image of the request on the machine, as `<repository>:test` and `<repository>-<name>:test`. Before a version comes out each is started once more, for amd64 and for arm64.
 
 ### npm packages
 

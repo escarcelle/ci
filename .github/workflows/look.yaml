@@ -34,7 +34,7 @@ jobs:
       links: ${{ steps.days.outputs.links }}
       mutants: ${{ steps.days.outputs.mutants }}
       stryker: ${{ steps.days.outputs.stryker }}
-      image: ${{ steps.image.outputs.image }}
+      images: ${{ steps.images.outputs.images }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,8 +48,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NIGHT: ${{ github.event_name == 'schedule' && github.run_id || 0 }}
         run: '"$CITOOL" days -run "$NIGHT" "$GH_REPO" | tee -a "$GITHUB_OUTPUT"'
-      - id: image
-        run: '[ ! -f Dockerfile ] || echo image=true >>"$GITHUB_OUTPUT"'
+      # "" is the one at the top, "-host" the one in images/host.
+      - id: images
+        env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+        run: |
+          [ -f Dockerfile ] || { echo 'images=[]' >>"$GITHUB_OUTPUT"; exit 0; }
+          bash "$CONFIGS/images.sh" plan >"$RUNNER_TEMP/images"
+          sed -n 's/^names=//p' "$RUNNER_TEMP/images" | jq -c '"images=\(["", (.[] | "-\(.)")] | tojson)"' -r | tee -a "$GITHUB_OUTPUT"
 
   fuzz:
     needs: days
@@ -411,10 +417,11 @@ jobs:
 
   image:
     needs: days
-    if: needs.days.outputs.image == 'true'
+    if: needs.days.outputs.images != '[]'
     strategy:
       fail-fast: false
       matrix:
+        image: ${{ fromJSON(needs.days.outputs.images) }}
         name: [dev, latest]
         runner: [ubuntu-26.04, ubuntu-26.04-arm] # the same Docker on both
     runs-on: ${{ matrix.runner }}
@@ -433,12 +440,13 @@ jobs:
         uses: $/actions/scan
       - id: holes
         env:
+          AT: ${{ matrix.image }}
           FUNCTIONS: ${{ steps.scan.outputs.functions }}
           TRIVY: ${{ steps.scan.outputs.trivy }}
           GH_TOKEN: ${{ github.token }}
           NAME: ${{ matrix.name }}
-          IMAGE: ghcr.io/${{ github.repository }}:${{ matrix.name }}
-          FOUND: ${{ runner.temp }}/found/image-${{ matrix.name }}-${{ runner.arch == 'X64' && 'amd64' || 'arm64' }}
+          IMAGE: ghcr.io/${{ github.repository }}${{ matrix.image }}:${{ matrix.name }}
+          FOUND: ${{ runner.temp }}/found/image-${{ matrix.name }}-${{ runner.arch == 'X64' && 'amd64' || 'arm64' }}${{ matrix.image }}
         run: |
           # shellcheck source=/dev/null
           . "$FUNCTIONS"
@@ -471,7 +479,8 @@ jobs:
           [ -s holes-now ] || [ "$due" = 1 ] || exit 0
 
           git -C "$GITHUB_WORKSPACE" archive "origin/$branch" | tar -xf - -C "$RUNNER_TEMP/source"
-          docker build -q --pull --no-cache -t candidate "$RUNNER_TEMP/source"
+          if [ -z "$AT" ]; then docker build -q --pull --no-cache -t candidate "$RUNNER_TEMP/source"
+          else (cd "$RUNNER_TEMP/source" && docker buildx bake --load --pull --no-cache --set "${AT#-}.tags=candidate" "${AT#-}"); fi
           holes candidate >holes-then
           echo 'holes that stay:'; LC_ALL=C comm -12 holes-now holes-then | tee stay
           echo 'holes that go away with a new build:'; LC_ALL=C comm -23 holes-now holes-then | tee why
@@ -486,11 +495,11 @@ jobs:
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: ${{ runner.temp }}/holes.sarif
-          category: image-${{ matrix.name }}-${{ runner.arch }}
+          category: image-${{ matrix.name }}-${{ runner.arch }}${{ matrix.image }}
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: image-${{ matrix.name }}-${{ runner.arch == 'X64' && 'amd64' || 'arm64' }}
+          name: image-${{ matrix.name }}-${{ runner.arch == 'X64' && 'amd64' || 'arm64' }}${{ matrix.image }}
           path: ${{ runner.temp }}/found
           if-no-files-found: ignore
           overwrite: true

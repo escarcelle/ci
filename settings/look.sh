@@ -87,14 +87,20 @@ by_hand() {
 }
 
 image() {
-  local token code
+  local more=
   grep -q $'\trefs/tags/v' tags || return 0
-  token=$(curl -sS --retry 5 "https://ghcr.io/token?scope=repository:$owner/$repository:pull" | jq -r '.token // ""')
+  if has docker-bake.hcl; then more=$(get contents/docker-bake.hcl -H 'Accept: application/vnd.github.raw' | sed -nE 's/^target "([^"]+)".*/-\1/p'); fi
+  for name in "" $more; do fetch "$repository$name" || return 1; done
+}
+
+fetch() { # <package>
+  local token code
+  token=$(curl -sS --retry 5 "https://ghcr.io/token?scope=repository:$owner/$1:pull" | jq -r '.token // ""')
   code=$(curl -sS --retry 5 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
-    -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json' "https://ghcr.io/v2/$owner/$repository/manifests/dev")
+    -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json' "https://ghcr.io/v2/$owner/$1/manifests/dev")
   case $code in
     200) ;;
-    401 | 403 | 404) say "nobody can fetch \`ghcr.io/$owner/$repository:dev\` without a sign-in ($code). Either there is none yet, or it is private, as each new one is until somebody makes it public: https://github.com/orgs/$owner/packages/container/$repository/settings" ;;
+    401 | 403 | 404) say "nobody can fetch \`ghcr.io/$owner/$1:dev\` without a sign-in ($code). Either there is none yet, or it is private, as each new one is until somebody makes it public: https://github.com/orgs/$owner/packages/container/$1/settings" ;;
     *) echo "ghcr.io answers $code" >&2 && return 1 ;;
   esac
 }
