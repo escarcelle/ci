@@ -96,12 +96,7 @@ jobs:
           }
       - name: Python scripts (ruff)
         if: ${{ !cancelled() }}
-        env:
-          CONFIGS: ${{ steps.citool.outputs.configs }}
-        run: |
-          config=("--config=$CONFIGS/ruff.toml")
-          [ ! -f ruff.toml ] || config=()
-          pipx run ruff==0.17.8 check "${config[@]}" .
+        run: pipx run ruff==0.17.8 check --target-version py315 .
       - name: YAML and TOML files can be read
         if: ${{ !cancelled() }}
         run: |
