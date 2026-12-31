@@ -132,6 +132,11 @@
       "automerge": false
     },
     {
+      "description": "The Go half of web writes what its npm half reads, so both come together.",
+      "matchPackageNames": ["go.escarcelle.dev/web", "@escarcelle/web"],
+      "groupName": "web"
+    },
+    {
       "description": "Renovate reads the tags of GitHub and of images loosely, and there every test version of 1.0.0 is the same.",
       "matchPackageNames": ["escarcelle/ci", "ghcr.io/escarcelle/**", "ghcr.io/cplieger/**"],
       "versioning": "semver"

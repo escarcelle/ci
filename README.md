@@ -65,7 +65,7 @@ GitHub's merge queue runs the same once more on the newest state of `dev` before
 | A push of | Publishes |
 | --- | --- |
 | `dev` | a test version of every part that changed, such as `v1.3.0-dev.4`. An image is also `:dev`, an npm package `@dev` |
-| the tag `v1.2.0` | the stable version. The image that ran as the test version gets the names `:v1.2.0`, `:v1.2`, `:v1` and `:latest`. It is not built again. An npm package is `@latest` |
+| the tag `v1.2.0` | the stable version. The image that ran as the test version gets its number and the names `:v1.2.0`, `:v1.2`, `:v1` and `:latest`. It is not built again: every layer stays the same. An npm package is `@latest` |
 | `release/1.2` | the next patch, such as `v1.2.1`, when only dependencies changed. Any other change waits for a tag |
 
 The branch `main` points to the newest stable version of the repository, so that links and saved scripts find it. Nobody works on it. A repository whose versions are all those of folders has no `main`.
@@ -93,6 +93,14 @@ npm trust github @escarcelle/<package> --repo escarcelle/<repository> --file rel
 ```
 
 The empty `0.0.0` stays `@latest` until the first stable version, so nobody gets a test version without asking for `@dev`. The entry of the last line ends by itself when it is not used within two days, so start `release.yaml` by hand right after it, with `rebuild`. The next merge notices as well that npm lacks the newest version of a package, and makes one more. If npm refuses that one too, look why, and then start it by hand with `rebuild`.
+
+### The version an app shows
+
+An image has its number in the variable `BUILD_VERSION`, for example `v1.2.0-dev.4`. It is put in when the image is published, after it was tested, so a build does not know it. An app reads it when it starts and says `dev` without it:
+
+```go
+version := cmp.Or(os.Getenv("BUILD_VERSION"), "dev")
+```
 
 ### Programs to download
 
