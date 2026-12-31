@@ -44,7 +44,7 @@ JSON
 is 'each waits for the one it builds on' "$(bash "$configs/images.sh" plan | sed -n 's/^\([a-z]*\)=\(.*\)/\1 \2/p' | while read -r step list; do echo "$step $(jq -r 'map(.name? // .) | join(",")' <<<"$list")"; done | paste -sd' ')" \
   'names base,browser,build,host first base,host second build third browser'
 is 'and takes it from the same commit' "$(bash "$configs/images.sh" plan | sed -n 's/^third=//p' | jq -r '.[0].set')" \
-  $'*.platform=linux/amd64,linux/arm64\n*.args.PKG_REFRESH=7\nbrowser.contexts.ghcr.io/o/r-build:dev=docker-image://ghcr.io/o/r-build:sha-c1'
+  $'*.platform=linux/amd64\n*.platform=linux/arm64\n*.args.PKG_REFRESH=7\nbrowser.contexts.ghcr.io/o/r-build:dev=docker-image://ghcr.io/o/r-build:sha-c1'
 is 'all are built at once under one kind of name' "$(bash "$configs/images.sh" build) $(cat "$root/built")" \
   'built=r-base:test r-browser:test r-build:test r-host:test --set=base.tags=r-base:test --set=browser.tags=r-browser:test --set=build.tags=r-build:test --set=host.tags=r-host:test'
 mkdir -p images/late && touch images/late/Dockerfile

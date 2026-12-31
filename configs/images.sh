@@ -37,7 +37,7 @@ case $1 in
       | def parents($t): [$all[$t].contexts // {} | to_entries[] | select(.value | startswith("target:")) | {name: .key, target: .value[7:]}];
         def depth($t): [parents($t)[] | depth(.target) + 1] | max // 0;
         [$all | keys[] | {name: ., depth: depth(.), set: ([
-          "*.platform=linux/amd64,linux/arm64",
+          "*.platform=linux/amd64", "*.platform=linux/arm64",
           "*.args.PKG_REFRESH=\($run)",
           (. as $t | parents($t)[] | "\($t).contexts.\(.name)=docker-image://\($image)-\(.target):\($tag)")] | join("\n"))}]
       | if any(.[]; .depth > 2) then error("more than three images build on each other") else . end
