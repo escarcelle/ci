@@ -581,7 +581,6 @@ jobs:
         if: always()
         env:
           CHECKS: ${{ inputs.checks }}
-          CONFIGS: ${{ steps.citool.outputs.configs }}
           RESULTS: ${{ toJSON(needs) }}
           HERE: ${{ job.status }}
           TITLE: The nightly run fails
@@ -602,15 +601,10 @@ jobs:
             exit 0
           fi
           { cat "$RUNNER_TEMP/bad"; printf '\nThe log of a run names what failed and why. This closes by itself once each of these was good again. Not each is due every night. Start the workflow CI by hand to try all of them now.\n'; } >"$RUNNER_TEMP/body.md"
-          # A password in an old commit is for a person alone.
-          person=
-          ! grep -q '^- history: ' "$RUNNER_TEMP/bad" || person=true
           if [ -z "$open" ]; then
-            if [ -n "$person" ]; then gh issue create --title "$TITLE" --assignee cplieger --body-file "$RUNNER_TEMP/body.md"
-            else bash "$CONFIGS/open.sh" "$TITLE" "$RUNNER_TEMP/body.md"; fi
+            gh issue create --title "$TITLE" --assignee cplieger --body-file "$RUNNER_TEMP/body.md"
             exit 0
           fi
-          [ -z "$person" ] || gh issue edit "$open" --remove-label 'for a bot' || echo 'it has no such label'
           gh issue edit "$open" --body-file "$RUNNER_TEMP/body.md"
           # A changed text sends no message, a comment does.
           new=$(cut -d: -f1 "$RUNNER_TEMP/bad" | grep -vxFf <(jq -r .body "$RUNNER_TEMP/issue.json" | cut -d: -f1)) || exit 0

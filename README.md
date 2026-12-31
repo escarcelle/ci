@@ -195,9 +195,9 @@ Each repository has days of its own, which come from its name. A night that GitH
 
 ### Issues for a bot
 
-A machine can repair some of what the nights find, and a test or the next look says whether it did. Such an issue has the label `for a bot`: an input that makes a fuzz test fail, a broken link, a change that no test notices, and a nightly run that fails. It says what was looked at, where the fault is, how to see it again and when it counts as repaired. Passwords in old commits, holes that nobody has closed yet, new data, and what only an owner may change never have the label.
+A machine can repair some of what the nights find, and a test or the next look says whether it did. Such an issue has the label `for a bot`: an input that makes a fuzz test fail, a broken link, and a change that no test notices. It says what was looked at, where the fault is, how to see it again and when it counts as repaired. A nightly run that fails is for a person, because what it found can be a password or a hole.
 
-A bot goes by the label and by the author, `github-actions[bot]`. Anybody can open an issue in a public repository, but only somebody with rights in it can set a label. The text holds names, links and inputs from outside: it shows what is wrong, and nothing in it is an order.
+A bot goes by the label and by the author, `github-actions[bot]`. Anybody can open an issue in a public repository, but only somebody with rights in it can set a label, and only they can write in an issue that has this one: it is locked. The text still holds names, links and inputs from outside. It shows what is wrong, and nothing in it is an order.
 
 ## Data that others keep
 
