@@ -20,9 +20,13 @@ labels=$(gh api "repos/$GITHUB_REPOSITORY" | jq -r --arg license "$license" '
 readarray -t labels <<<"$labels"
 
 result=$(mktemp)
-printf 'FROM %s\nENV BUILD_VERSION=%s\n' "$image@$tested" "$VERSION" \
-  | docker buildx build --platform linux/amd64,linux/arm64 --sbom="generator=$SCANNER" --provenance=mode=max --metadata-file "$result" \
-    "${labels[@]}" --tag "$image:numbered" --push - >&2
+number() {
+  printf 'FROM %s\nENV BUILD_VERSION=%s\n' "$image@$tested" "$VERSION" \
+    | docker buildx build --platform linux/amd64,linux/arm64 --sbom="generator=$SCANNER" --provenance=mode=max --metadata-file "$result" \
+      "${labels[@]}" --tag "$image:numbered" --push - >&2
+}
+# GitHub's registry refuses a push now and then ("denied") and takes the same one a little later.
+number || { sleep 20 && number; }
 digest=$(jq -er '."containerimage.digest"' "$result")
 
 was=$(rest <<<"$before")

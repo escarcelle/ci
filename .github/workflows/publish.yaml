@@ -355,7 +355,8 @@ jobs:
             while read -r sum image; do
               args=()
               for name in $names; do args+=(-t "$image:$name"); done
-              docker buildx imagetools create "${args[@]}" "$image@sha256:$sum"
+              give() { docker buildx imagetools create "${args[@]}" "$image@sha256:$sum"; }
+              give || { sleep 20 && give; }
               for name in $names; do
                 [ "$(docker buildx imagetools inspect "$image:$name" --format '{{.Manifest.Digest}}')" = "sha256:$sum" ]
               done
