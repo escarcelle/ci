@@ -1,7 +1,8 @@
 # Data that others keep, such as a list of known passwords, is renewed by a program of the
 # repository. It runs in a job without any right and leaves a proposal in an artifact. This
-# puts the proposal on a branch, without running anything of it, and says so in an issue.
-# A person opens the request: no job may, and then its checks run as for every other.
+# puts the proposal on a branch, without running anything of it. ravaudeur opens the request,
+# as for an update: GitHub starts no checks for one that a job has opened. The night is red when
+# a branch still waits for its request (look.yaml, timed).
 name: Propose new data
 
 on:
@@ -17,8 +18,9 @@ permissions:
 
 jobs:
   propose:
-    # Anybody can shape what a run for a request leaves behind.
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    # Anybody can shape what a run for a request leaves behind. The request goes into the main
+    # branch, so the data has to come from there. A timed run always does, and knows no name of it.
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency: propose
