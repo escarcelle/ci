@@ -132,6 +132,11 @@
       "automerge": false
     },
     {
+      "description": "The Go half of web writes what its npm half reads, so both come together.",
+      "matchPackageNames": ["go.escarcelle.dev/web", "@escarcelle/web"],
+      "groupName": "web"
+    },
+    {
       "description": "A new deadset can find more than the old one, in every repository. Somebody tries it on a few of them first.",
       "matchPackageNames": ["github.com/cplieger/deadset/**"],
       "groupName": null,
