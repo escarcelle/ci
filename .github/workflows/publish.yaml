@@ -84,7 +84,7 @@ jobs:
     needs: image
     strategy:
       matrix:
-        runner: [ubuntu-latest, ubuntu-24.04-arm]
+        runner: [ubuntu-26.04, ubuntu-26.04-arm] # the same Docker on both
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     permissions:
@@ -352,6 +352,11 @@ jobs:
           CLOSED_SINCE: ${{ needs.closed.outputs.before }}
           VERSION: ${{ steps.now.outputs.image }}
         run: |
+          # Whoever reads a map or a list there takes the newest release. Nothing else may become it.
+          if ! git show-ref --quiet --verify refs/remotes/origin/dev; then
+            echo "$GITHUB_REPOSITORY works on main and has releases of its own, so $STABLE is a tag alone"
+            exit 0
+          fi
           case $(gh release list -R "$GITHUB_REPOSITORY" -L 1000 --json tagName,isDraft --jq ".[] | select(.tagName == \"$STABLE\") | .isDraft") in
             false) exit 0 ;;
             true) gh release delete "$STABLE" -R "$GITHUB_REPOSITORY" --yes ;;

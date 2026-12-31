@@ -21,11 +21,12 @@ const (
 
 // house names what breaks a rule that holds in every repository of ours: the form of the
 // NOTICE, the licence beside each package that is published, the address npm finds its
-// source by, no version in the wrong place of a page, and no generated file that nothing generates any more.
+// source by, no version in the wrong place of a page, no generated file that nothing generates any more,
+// and no line in a library's go.mod that holds for us alone.
 func house(r *repo, repository, base string, out io.Writer) error {
 	var faults []string
 	for _, find := range []func() ([]string, error){
-		func() ([]string, error) { return r.notice(repository) }, r.copies, r.orphans,
+		func() ([]string, error) { return r.notice(repository) }, r.copies, r.orphans, r.private,
 		func() ([]string, error) { return r.origins(repository), nil },
 		func() ([]string, error) { return r.pages(base) },
 	} {
@@ -127,6 +128,28 @@ func (r *repo) orphans() ([]string, error) {
 		}
 	}
 	return []string{fault(r.files[i], "It is a generated file, and no program here is built with wiregen, so nothing keeps it up to date")}, nil
+}
+
+var private = regexp.MustCompile(`(?m)^[ \t]*(replace|exclude)[ \t(]`)
+
+// private looks for lines in the go.mod of a library that Go obeys only here. Who loads
+// the library gets other code than its tests ran with.
+func (r *repo) private() ([]string, error) {
+	var faults []string
+	for _, p := range r.parts {
+		if !p.library() || p.Image {
+			continue
+		}
+		file := path.Join(p.Dir, "go.mod")
+		b, err := r.read(file)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range private.FindAllString(string(b), -1) {
+			faults = append(faults, fault(file, "Go obeys %q only here. Who loads this library would get other code than was tested", m))
+		}
+	}
+	return faults, nil
 }
 
 // read is what a file holds, nothing without one.

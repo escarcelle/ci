@@ -39,6 +39,17 @@ func (v versions) write(out io.Writer) error {
 // HEAD carries already is named again, so a run started a second time finishes
 // what the first one left.
 func number(r *repo, ref, start string, rebuild bool) (versions, error) {
+	onMain, err := r.worksOnMain()
+	if err != nil {
+		return versions{}, err
+	}
+	if onMain {
+		// What it is as a whole gets no number here, so that nothing takes the place of its own releases.
+		r.parts = slices.DeleteFunc(r.parts, func(p part) bool { return p.Dir == "." })
+		if ref == "refs/heads/main" {
+			return next(r, start, rebuild)
+		}
+	}
 	if ref == "refs/heads/"+trunk {
 		return next(r, start, rebuild)
 	}
@@ -52,6 +63,13 @@ func number(r *repo, ref, start string, rebuild bool) (versions, error) {
 		return ofTag(r, t)
 	}
 	return versions{}, fmt.Errorf("%q is neither %s, nor release/X.Y, nor a version", ref, trunk)
+}
+
+// worksOnMain is true for a repository without a branch dev: one that publishes nothing, or
+// releases of its own that are no versions, such as a map with a date.
+func (r *repo) worksOnMain() (bool, error) {
+	dev, err := r.git("for-each-ref", "refs/heads/"+trunk, "refs/remotes/origin/"+trunk)
+	return len(dev) == 0, err
 }
 
 // next numbers a test version of every part that changed since its last one.

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Tests configs/pack.sh with npm itself, and configs/npm.sh against a curl and an npm that only
-# answer what a file says and write down how they were called.
+# Tests configs/pack.sh with npm itself, configs/offers.sh with a compiler that only lists what
+# a file says, and configs/npm.sh against a curl and an npm that only answer what a file says
+# and write down how they were called.
 set -uo pipefail
 configs=$(cd -- "$(dirname -- "$0")/../../configs" && pwd)
 root=$(mktemp -d)
@@ -31,6 +32,58 @@ package '"main": "lib/a.js", "exports": {".": "./src/a.js", "./css/*": "./css/*.
 rm NOTICE
 out=$(bash "$configs/pack.sh" "$root/bad" 2>/dev/null) && code=0 || code=$?
 is 'what is missing is named' "$code $out" '1 ::error file=package.json::What npm would publish lacks NOTICE lib/a.js ./src/a.js ./css/*.css bin/r.js'
+
+# --- offers.sh
+mkdir -p "$root/o/node_modules/.bin" "$root/o/src" && cd "$root/o" || exit 1
+echo '{}' >tsconfig.json
+cat >node_modules/.bin/tsc <<'STUB'
+#!/usr/bin/env bash
+[ "$1 $3" = '-p --explainFiles' ] || exit 9
+cp "$2" ../asked.json
+cat ../said
+exit "$(cat ../code)"
+STUB
+chmod +x node_modules/.bin/tsc
+offers() { # offers <files in the package>: what it says and its exit code
+  rm -rf ../t && mkdir -p ../t/package/src
+  for f in "$@"; do echo 1 >"../t/package/$f"; done
+  tar -czf ../o.tgz -C ../t package
+  bash "$configs/offers.sh" ../o.tgz 2>&1 | sed 's/^::error file=package.json:://'
+  echo "code ${PIPESTATUS[0]}"
+}
+echo '{"name": "@o/r", "exports": {".": "./src/a.ts", "./*": "./src/x-*", "./s.css": "./s.css"}, "peerDependencies": {"@o/p": "1"}}' >package.json
+echo 0 >../code
+cat >../said <<'EOF'
+node_modules/@typescript/native/lib/lib.d.ts
+   Default library for target 'es2025'
+src/a.ts
+   Matched by include pattern in tsconfig.json
+src/b.ts
+   Imported via "./b.js" from file 'src/a.ts'
+src/x-1.ts
+   Part of 'files' list in tsconfig.json
+node_modules/@o/p/src/i.ts
+   Imported via "@o/p/i" from file 'src/a.ts' with packageId '@o/p/src/i.ts@1.0.0'
+node_modules/behind/i.d.ts
+   Imported via "behind" from file 'node_modules/@o/p/src/i.ts'
+EOF
+is 'what it offers needs what it holds' "$(offers src/a.ts src/b.ts src/x-1.ts s.css)" 'code 0'
+is 'the compiler is asked for what it offers' "$(jq -c '[.files[] | sub(".*/src/"; "")], .compilerOptions.types' ../asked.json | xargs)" '[a.ts,x-1.ts] []'
+is 'a file too many' "$(offers src/a.ts src/b.ts src/x-1.ts src/help.ts)" $'These files are packed, and nothing it offers needs them. Leave them out by "files": src/help.ts\ncode 1'
+is 'a file too few' "$(offers src/a.ts src/x-1.ts)" $'These files are needed and not packed: src/b.ts\ncode 1'
+cp ../said ../before
+printf '../shared/u.ts\n   Imported via "../../shared/u.js" from file "x"\n' >>../said
+is 'a file from outside of it' "$(offers src/a.ts src/b.ts src/x-1.ts)" $'These files are needed and not packed: ../shared/u.ts\ncode 1'
+cp ../before ../said
+printf "%s\n" 'node_modules/vite/index.d.ts' "   Imported via \"vite/client\" from file 'src/b.ts'" >>../said
+is 'a package it does not name' "$(offers src/a.ts src/b.ts src/x-1.ts)" $'It uses these packages and names them neither in dependencies nor in peerDependencies: vite\ncode 1'
+echo 2 >../code
+echo "src/a.ts(1,1): error TS2307: Cannot find module" >../said
+holds 'what does not compile is named' "$(offers src/a.ts)" 'error TS2307'
+echo '{"name": "@o/r", "exports": {".": "./index.js"}}' >package.json
+is 'a package without TypeScript has nothing to compile' "$(offers index.js)" 'code 0'
+echo '{"name": "@o/r", "main": "./src/a.ts"}' >package.json
+is 'one that says nothing of what it offers' "$(offers src/a.ts)" $'It has no "exports", so nobody can tell what it offers\ncode 1'
 
 # --- npm.sh
 mkdir "$root/bin"

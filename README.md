@@ -10,12 +10,14 @@ Every pull request runs only the parts it touches. A change to a workflow, and t
 
 | Part | Checks |
 | --- | --- |
-| Every repository | actionlint, zizmor, gitleaks over each commit of a request, no dependency with a serious known hole that the request brings (dependency review), and our own rules: the form of the `NOTICE`, a copy of it and of the `LICENSE` in the folder of each package that is published by itself, the name and the `repository` npm wants in a `package.json`, no file of wiregen that no module makes, and, in what a request adds under `docs/`, no heading such as "Upgrading to v2.0.0" and no version that is not out |
-| Each Go module | `go mod tidy`, no circle through another repository of ours, none of our libraries under its old and its new name at once, tests with the race detector, SQLite with the libc it was translated for, golangci-lint, govulncheck, files made by a generator that uses wiregen, and the licences of what it uses. What others can call in its newest stable version has to stay as it is, except in a new main version or by a line in `api-accept.txt` beside the `go.mod`. In a repository that is not under the GPL itself, one like the GPL stops the request. An exception is its name, such as `LGPL-3.0-only`, in a file `.trivyignore` of the module, below a comment that says why |
+| Every repository | actionlint, zizmor, gitleaks over each commit of a request, at most 0.55 lines of comment for each line of code and none that names a paper readers cannot open, no dependency with a serious known hole that the request brings (dependency review), and our own rules: the form of the `NOTICE`, a copy of it and of the `LICENSE` in the folder of each package that is published by itself, the name and the `repository` npm wants in a `package.json`, no file of wiregen that no module makes, no `replace` or `exclude` in the `go.mod` of a library, and, in what a request adds under `docs/`, no heading such as "Upgrading to v2.0.0" and no version that is not out |
+| Every request | a title that begins with the kind of change, such as `feat` or `fix(web)`, because the release page sorts by it |
+| YAML and TOML files, with every change | whether they can be read, and no key twice |
+| Each Go module | `go mod tidy`, no circle through another repository of ours, none of our libraries under its old and its new name at once, tests with the race detector, 20 minutes at most for each package, SQLite with the libc it was translated for, golangci-lint, govulncheck, files made by a generator that uses wiregen, and the licences of what it uses. What others can call in its newest stable version has to stay as it is, except in a new main version or by a line in `api-accept.txt` beside the `go.mod`. In a repository that is not under the GPL itself, one like the GPL stops the request. An exception is its name, such as `LGPL-3.0-only`, in a file `.trivyignore` of the module, below a comment that says why |
 | A Go module in its other builds | tests and golangci-lint once more without the web page, where the build tag `noui` changes its files, and with the tags in a file `.go-test-tags` beside the `go.mod`, such as `integration`. A program for other systems names them in `.go-os`, such as `darwin,windows`, is tested on macOS and Windows too, and uses no other module of ours there, because those are made for Linux. If its tests read files of another module of the repository, it names that folder in `.go-test-reads` and is checked with it |
-| Each web package, a folder whose `package.json` has scripts | its own scripts `typecheck`, `lint` and `test`, with every `typecheck:…` and `lint:…` beside them, licences as for Go, and known holes in what it ships (npm audit), which only the night fails for. If it is published, it is packed as npm would do it, and every file its `package.json` offers has to be in it |
+| Each web package, a folder whose `package.json` has scripts | its own scripts `typecheck`, `lint` and `test`, with every `typecheck:…` and `lint:…` beside them, licences as for Go, and known holes in what it ships (npm audit), which only the night fails for. If it is published, it is packed as npm would do it, and every file its `package.json` offers has to be in it. A package of TypeScript as it was written has to compile for who installs it, hold no file that nothing it offers needs, and name each package it imports |
 | Go modules and web packages together | no code that nobody uses, with [deadset](https://github.com/cplieger/deadset). A `deadset.json` or `deadset-ignore.json` lies at the top, or beside the `go.mod` of a module below it, and a comment `deadset:ignore <code> -- <reason>` keeps one thing |
-| Shell scripts | shellcheck, shfmt, and `tests/shell/run.sh` where there is one |
+| Shell scripts and `tests/image-smoke.conf` | shellcheck, shfmt, and `tests/shell/run.sh` where there is one |
 | `renovate.json`, also in `.github/` | Renovate's own check of its settings |
 | Python scripts, with every change | ruff with its usual rules, or those of a `ruff.toml` in the repository |
 | `Dockerfile` | hadolint, a build, the repository's own tests of the image, and a search for passwords in it. A serious hole that the request brings into the image is a warning |
@@ -29,7 +31,7 @@ A web package may say more in its `package.json`:
 - `"ci": {"server": "../internal/ssefixture", "serverTags": "functional"}`: the folder of a Go program its tests start. It is built, and the tests get its path in `SSE_FIXTURE`.
 - `"engines": {"node": ">=22"}`: its tests run on that Node.js too, beside the newest one with long support.
 
-A change in the folder around a package runs its checks as well, because tests often read what lies beside them. A package with stylesheets needs a `lint` script that runs stylelint.
+A change in the folder around a package runs its checks as well, because tests often read what lies beside them. A package with stylesheets needs a `lint` script that runs stylelint, and one with HTML pages a `lint` script that runs html-validate.
 
 The settings for ESLint, Prettier, Stylelint and html-validate that packages share are a package themselves, [`@escarcelle/lint-config`](packages/lint-config/README.md).
 
@@ -37,10 +39,10 @@ Install scripts of other packages do not run (`npm ci --ignore-scripts`).
 
 The tests of an image are one of two files, or both:
 
-- `tests/image-smoke.conf` sets `SMOKE_APP_NAME`, and if needed `SMOKE_RUN_ARGS` (options of `docker run`), `SMOKE_TIMEOUT` (120 seconds) and `SMOKE_LOG_PATTERN` (a text the log must hold). The image is started and has to become healthy. Then the function `smoke_verify` of the file is called, with the container's name in `SMOKE_CONTAINER`, and at the end `smoke_cleanup`.
+- `tests/image-smoke.conf` sets `SMOKE_APP_NAME`, and if needed `SMOKE_RUN_ARGS` (options of `docker run`), `SMOKE_TIMEOUT` (120 seconds) and `SMOKE_LOG_PATTERN` (a text the log must hold). The image is started and has to become healthy. Then the function `smoke_verify` of the file is called, with the container's name in `SMOKE_CONTAINER` and the image in `IMG`, and at the end `smoke_cleanup`.
 - `tests/image-test.sh <image>` does everything by itself.
 
-Before them, every image is checked for its licence texts in `/usr/share/licenses`: its own in a folder named after the repository, and those of what it brings along. Alpine's packages are compared one by one with what is installed.
+Before them, every image is checked for its licence texts in `/usr/share/licenses`: its own in a folder named after the repository, and those of what it brings along. Alpine's packages are compared one by one with what is installed. The repository keeps their names in `licenses/APK-MANIFEST`, one on each line, so that a package that comes or goes is noticed.
 
 ### Licence texts in an image
 
@@ -61,6 +63,16 @@ The texts are then in `/out/usr/share/licenses`. For a Go program, `sh /ci/colle
 
 GitHub's merge queue runs the same once more on the newest state of `dev` before it merges. Who pushes to a request after auto-merge was switched on turns it red, because GitHub would merge what nobody has read. An update that Renovate opened stays green while only Renovate pushes.
 
+## What every night looks at
+
+Each night runs the full check again and looks at what is published. What it finds becomes an issue that closes by itself.
+
+- **The image**, `:dev` and `:latest`, for amd64 and arm64: a new version comes out when a new build closes a serious hole, or after seven days when a package in it has changed. A serious hole that a new build does not close is an issue. All of them stand in the tab "Security" of the repository too.
+- **The publications** and the timed workflows a repository has of its own: the newest run of each has to have ended well.
+- **What takes long** has a day of its own, see [What runs on some days only](#what-runs-on-some-days-only).
+
+This repository looks at all public ones from outside, with `settings/look.sh`, and keeps one issue, "Repositories that need a hand". It names a rule that is missing or was changed, a `ci.yaml` that does not check every request, nights that no longer run, a search of GitHub or the reports in private that are off, an image nobody can fetch without a sign-in, a stable version without a page or with one that the CI did not make, a version of ci that stayed old, a "Used by" that counts the wrong package, a second program for updates, and a repository without a description, topics, the right licence, a `compose.yaml` beside its `Dockerfile`, or a README with the note on AI, the disclaimer and the licence at its end. Started by an owner, it also looks at how requests are merged and at the switches only they see. A repository with the topic `sandbox` is left out, and one whose description begins with "Throwaway" needs none of the papers.
+
 ## What is published
 
 | A push of | Publishes |
@@ -69,7 +81,9 @@ GitHub's merge queue runs the same once more on the newest state of `dev` before
 | the tag `v1.2.0` | the stable version. The image that ran as the test version gets its number and the names `:v1.2.0`, `:v1.2`, `:v1` and `:latest`. It is not built again: every layer stays the same. An npm package is `@latest` |
 | `release/1.2` | the next patch, such as `v1.2.1`, when only dependencies changed. Any other change waits for a tag |
 
-The branch `main` points to the newest stable version of the repository, so that links and saved scripts find it. Nobody works on it. A repository whose versions are all those of folders has no `main`.
+**A repository with no versions, or with releases of its own that carry a date,** works on `main` and has no `dev`. In its `ci.yaml` and `release.yaml`, `main` stands where others have `dev`. It needs `release.yaml` only for a part in a folder that gets numbers here, such as a library. The repository itself gets none, and a stable version of the library is a tag without a page, so that nothing takes the place of its own newest release.
+
+In every other repository the branch `main` points to the newest stable version of the repository, so that links and saved scripts find it. Nobody works on it. A repository whose versions are all those of folders has no `main`.
 
 The release page of a stable version begins with the text of `notes.md`. It lists every Go module and Linux package whose version changed, with the old and the new one, and for an image the serious known holes of the version before that it closes, as found on amd64. The merged requests follow, without those of the kinds `chore`, `ci`, `docs`, `style` and `test`, unless a `!` marks one as a break. It also holds the repository's dashboards, alert rules and API document, each with a `.sha256` file beside it, the programs it offers, and for an image the list of all its parts on amd64, `sbom.spdx.json`. For an image, `attestation.jsonl` is GitHub's proof where the image and these files come from. For an npm package the page holds the file npm has, with the same proof.
 
@@ -102,6 +116,8 @@ An image has its number in the variable `BUILD_VERSION`, for example `v1.2.0-dev
 ```go
 version := cmp.Or(os.Getenv("BUILD_VERSION"), "dev")
 ```
+
+The test of an image starts it with the word `version` and a made-up one, and it has to say that one.
 
 The labels of an image (its version, source, description and licence) are put in at the same time. The licence is the one of the repository. An image that holds programs under other licences names them all in its `Dockerfile`:
 
@@ -180,3 +196,13 @@ Each repository has days of its own, which come from its name. A night that GitH
 gh attestation verify oci://ghcr.io/escarcelle/<repository>:v1.2.0 --repo escarcelle/<repository> --signer-workflow escarcelle/ci/.github/workflows/publish.yaml
 gh attestation verify <program> --repo escarcelle/<repository> --signer-workflow escarcelle/ci/.github/workflows/publish.yaml
 ```
+
+## Disclaimer
+
+This project is built with care and follows security best practices, but it is intended for personal / self-hosted use. No guarantees of fitness for production environments. Use at your own risk.
+
+This project was built with AI assistance. The human maintainer defines architecture, supervises implementation, and makes all final decisions.
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).

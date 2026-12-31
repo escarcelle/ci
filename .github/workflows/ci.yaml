@@ -50,37 +50,43 @@ jobs:
             sed 's/^/- /' "$RUNNER_TEMP/up-to"
           } | gh issue create --title "$TITLE" --body-file -
 
-  # GitHub switches the timed runs of a public repository off when nobody has changed it
-  # for 60 days. Then nothing looks for holes there any more, and nothing says so.
-  switched-off:
+  # What a repository cannot tell by itself, because each of its reports hangs on its own
+  # nights, or because nobody looks at it.
+  repositories:
     if: github.ref_name == 'dev'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          cd "$RUNNER_TEMP"
-          gh api --paginate "orgs/$OWNER/repos?type=public&per_page=100" --jq '.[] | select(.archived | not) | .full_name' >repositories
-          [ -s repositories ]
-          while read -r repository; do
-            gh api --paginate "repos/$repository/actions/workflows?per_page=100" --jq '.workflows[] | select(.state == "disabled_inactivity") | .html_url'
-          done <repositories >off
-          echo "$(wc -l <repositories) repositories, $(wc -l <off) workflows switched off"
-          [ ! -s off ] || { echo '::error::Switch these on again, with the button on their page:'; cat off; exit 1; }
+          all=true
+          settings/look.sh "$OWNER" >"$RUNNER_TEMP/found" || all=false
+          cat "$RUNNER_TEMP/found"
+          configs/issue.sh 'Repositories that need a hand' "$RUNNER_TEMP/found" 'Each line says what to do.' "$all"
+          [ "$all" = true ]
 
   look:
-    needs: [ci, changes, switched-off]
+    needs: [ci, changes, repositories]
     if: ${{ !cancelled() && github.ref_name == 'dev' }}
     permissions:
       actions: write
       contents: write
       issues: write
       packages: read
+      security-events: write
     uses: $/.github/workflows/look.yaml
     with:
       checks: >-
-        ${{ needs.changes.result == 'success' && needs.switched-off.result == 'success' && needs.ci.result
-        || format('{0}, the list of changes elsewhere: {1}, the search for timed runs that GitHub switched off: {2}', needs.ci.result, needs.changes.result, needs.switched-off.result) }}
+        ${{ needs.changes.result == 'success' && needs.repositories.result == 'success' && needs.ci.result
+        || format('{0}, the list of changes elsewhere: {1}, the look at all repositories: {2}', needs.ci.result, needs.changes.result, needs.repositories.result) }}

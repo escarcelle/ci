@@ -47,19 +47,20 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           CITOOL: ${{ steps.citool.outputs.bin }}
         run: '"$CITOOL" house -base "$BASE" "$GITHUB_REPOSITORY"'
+      - uses: $/actions/shellcheck
       - name: Workflows (actionlint, zizmor)
         env:
           GOFLAGS: ""
         run: |
-          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -ignore '"\$/' -ignore 'unexpected key "queue"'
-          pipx run zizmor==1.30.0 --offline .
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -ignore '"\$/' -ignore 'unexpected key "queue"' -ignore 'label "ubuntu-26\.04(-arm)?" is unknown'
+          pipx run zizmor==1.34.0 --offline .
       # configs/renovate.json is what every repository uses, from ci.
       - name: Settings of Renovate
         if: ${{ !cancelled() && hashFiles('renovate.json', '.github/renovate.json', 'configs/renovate.json') != '' }}
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           # renovate: datasource=docker depName=ghcr.io/renovatebot/renovate
-          RENOVATE: ghcr.io/renovatebot/renovate:45.56.0@sha256:0190da03e9fd33a6140ff2f0dd4ce404a41bd06092b071b03996ce634b6e130b
+          RENOVATE: ghcr.io/renovatebot/renovate:45.56.4@sha256:0e9dfdb02801fad78ece5428d79473af4e816fa5c5c3efff22edd5a0a2d45564
         run: |
           mapfile -t files < <(git ls-files renovate.json .github/renovate.json configs/renovate.json)
           if [ -n "$BASE" ] && git diff --quiet "$BASE...HEAD" -- "${files[@]}" .github/workflows; then exit 0; fi
@@ -80,9 +81,36 @@ jobs:
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
+      # The release page sorts the requests by it and leaves some kinds out. Asked anew,
+      # so that a run started again sees a repaired title.
+      - name: The title says what kind of change it is
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          now=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq .title) || now=$TITLE
+          grep -qE '^(chore|ci|debug|docs|feat|fix|fuzz|lint|perf|refactor|sec|style|test)(\([A-Za-z0-9._/-]+\))?!?: [^ ]' <<<"$now" || {
+            echo '::error::Begin the title of the request with what kind of change it is, such as "feat: ..." for something new or "fix: ..." for a repair. Then start this job again.'
+            exit 1
+          }
       - name: Python scripts (ruff)
         if: ${{ !cancelled() }}
         run: pipx run ruff==0.17.8 check --target-version py315 .
+      - name: YAML and TOML files can be read
+        if: ${{ !cancelled() }}
+        run: |
+          samples=(':(exclude,glob)**/testdata/**' ':(exclude,glob)**/fixtures/**')
+          git ls-files -z -- '*.yaml' '*.yml' "${samples[@]}" |
+            xargs -0 -r pipx run yamllint==1.38.0 -d '{rules: {key-duplicates: enable}}' --
+          # -I, or a file tomllib.py of the request would run here.
+          git ls-files -z -- '*.toml' "${samples[@]}" |
+            xargs -0 -r python3 -I -c 'import sys, tomllib; [tomllib.load(open(f, "rb")) for f in sys.argv[1:] if not print(f)]'
+      # Its 900 lines move here when the personal ci ends.
+      - name: At most 0.55 lines of comment for each line of code, and none that names a private paper
+        if: ${{ !cancelled() && hashFiles('**/*.go', '**/*.ts', '**/*.js', '**/*.sh', '**/*.py') != '' }}
+        uses: cplieger/ci/actions/comment-audit@32c592902c43a018c518e46dad9a35c6b1f9ef98 # v3.84.18
       - id: gitleaks
         if: ${{ !cancelled() }}
         uses: $/actions/gitleaks
@@ -105,7 +133,7 @@ jobs:
       matrix:
         module: ${{ fromJSON(needs.plan.outputs.modules) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: ${{ matrix.module }}
@@ -157,8 +185,13 @@ jobs:
           CONFIGS: ${{ steps.citool.outputs.configs }}
           GOTOOLCHAIN: auto
         run: bash "$CONFIGS/api.sh"
+      # A test may start it, and would leave itself out without it.
       - if: ${{ !cancelled() }}
-        run: go test -race -count=1 ./...
+        uses: $/actions/gitleaks
+      - if: ${{ !cancelled() }}
+        run: echo "$RUNNER_TEMP/gitleaks" >>"$GITHUB_PATH"
+      - if: ${{ !cancelled() }}
+        run: go test -race -count=1 -timeout 20m ./...
       - name: go vet, for both kinds of machine
         if: ${{ !cancelled() }}
         run: go vet ./... && GOARCH=arm64 go vet ./...
@@ -205,7 +238,7 @@ jobs:
             echo "with $tags"
             lint --build-tags "$tags" || failed="$failed $tags"
             go vet -tags "$tags" ./... || failed="$failed $tags"
-            go test -count=1 -tags "$tags" ./... || failed="$failed $tags"
+            go test -count=1 -timeout 20m -tags "$tags" ./... || failed="$failed $tags"
           done
           self=$(go list -m)
           for os in $([ ! -f .go-os ] || tr , ' ' <.go-os); do
@@ -248,7 +281,7 @@ jobs:
         env:
           GOFLAGS: ""
           GOTOOLCHAIN: auto # it may need a newer Go than the module names
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - id: scan
         if: ${{ !cancelled() }}
         uses: $/actions/scan
@@ -414,6 +447,7 @@ jobs:
           jq -e '.name and (.private | not)' package.json >/dev/null || exit 0
           bash "$(dirname "$FUNCTIONS")/pack.sh" "$RUNNER_TEMP/packed"
           tar -tzf "$RUNNER_TEMP/packed/package.tgz"
+          bash "$(dirname "$FUNCTIONS")/offers.sh" "$RUNNER_TEMP/packed/package.tgz"
       - name: Licences that would bind this code (GPL and the like)
         if: ${{ !cancelled() && matrix.leg.checks }}
         env:
@@ -471,7 +505,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: git ls-files -z '*.sh' | xargs -0 -r shellcheck
+      - uses: $/actions/shellcheck
+      - run: |
+          git ls-files -z '*.sh' | xargs -0 -r shellcheck
+          # The test of an image reads it with sh, and uses the names it sets.
+          [ ! -f tests/image-smoke.conf ] || shellcheck -s sh -e SC2034 tests/image-smoke.conf
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: ${{ !cancelled() }}
         with:
@@ -480,7 +518,7 @@ jobs:
       - if: ${{ !cancelled() }}
         env:
           GOFLAGS: ""
-        run: git ls-files -z '*.sh' | xargs -0 -r go run mvdan.cc/sh/v3/cmd/shfmt@v3.13.0 -i 2 -ci -bn -d
+        run: git ls-files -z '*.sh' tests/image-smoke.conf | xargs -0 -r go run mvdan.cc/sh/v3/cmd/shfmt@v3.15.0 -i 2 -ci -bn -d
       - name: The repository's own shell tests (tests/shell/run.sh)
         if: ${{ !cancelled() && hashFiles('tests/shell/run.sh') != '' }}
         run: bash tests/shell/run.sh
@@ -499,9 +537,10 @@ jobs:
       - if: hashFiles('alerts/promql*.yaml') != ''
         env:
           # renovate: datasource=docker depName=prom/prometheus
-          PROMETHEUS: prom/prometheus:v3.13.1@sha256:3c42b892cf723fa54d2f262c37a0e1f80aa8c8ddb1da7b9b0df9455a35a7f893
+          PROMETHEUS: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
         run: |
-          promtool() { docker run --rm -v "$PWD/alerts:/alerts:ro" -w /alerts --entrypoint promtool "$PROMETHEUS" "$@"; }
+          # All of the repository, because a test may name a rule file outside of alerts/.
+          promtool() { docker run --rm -v "$PWD:/repo:ro" -w /repo/alerts --entrypoint promtool "$PROMETHEUS" "$@"; }
           promtool check rules promql.yaml
           [ ! -f alerts/promql_test.yaml ] || promtool test rules promql_test.yaml
       - if: ${{ !cancelled() && hashFiles('alerts/logql.yaml') != '' }}
@@ -568,7 +607,11 @@ jobs:
   image:
     needs: plan
     if: needs.plan.outputs.image == 'true'
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-26.04, ubuntu-26.04-arm] # the same Docker on both
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -576,7 +619,7 @@ jobs:
           persist-credentials: false
       - env:
           # renovate: datasource=docker depName=hadolint/hadolint
-          HADOLINT: hadolint/hadolint:v2.18.0-alpine@sha256:5c874aeac6e98d5b796a2b77e79252f78cad4fbc4ade7a2a1cb4244f2291e6eb
+          HADOLINT: hadolint/hadolint:v2.20.0-alpine@sha256:dd1bdb0186e7a2afea2a32f3fbb06b7ae401bd498e7f115fd5c820ab0e6bb519
         run: docker run --rm -i "$HADOLINT" hadolint --ignore DL3018 --ignore DL3066 - <Dockerfile
       - run: docker build --tag candidate .
       - name: Try the image

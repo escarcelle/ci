@@ -163,6 +163,19 @@ func TestPlanNamesTheOtherSystemsOfAModule(t *testing.T) {
 	}
 }
 
+func TestNumberCountsALibraryBesideReleasesThatCarryADate(t *testing.T) {
+	for _, name := range []string{"map", "example.com/map"} {
+		h := newHistory(t)
+		h.commit("go.mod", "module "+name+"\n", "cmd/map/main.go", "package main", "read/go.mod", "module example.com/map/read\n", "read/a.go", "package read")
+		h.refused("main beside a dev", "number", "refs/heads/main")
+		h.git("branch", "-m", "main")
+		h.git("tag", "v2026.12.28")
+		h.want(numbers(`["read/v1.0.0-dev.1"]`, ""), "number", "refs/heads/main")
+		h.git("tag", "v2.0.0")
+		h.refused("a version of the map", "number", "refs/tags/v2.0.0")
+	}
+}
+
 func TestNumberGoesFromFirstTestVersionThroughStableToTheNextMain(t *testing.T) {
 	h := newHistory(t)
 	h.commit("go.mod", root, "a.go", "1")
@@ -350,5 +363,12 @@ func TestPlanLooksAtWhatMonitorsAnApp(t *testing.T) {
 		base := h.git("rev-parse", "HEAD")
 		h.commit(f, "of "+f)
 		h.want("modules=[]\nsystems=[]\nweb=[]\nunused=[]\nimage=false\nshell=false\nalerts="+want+"\ntexts=true\n", "plan", "-base", base)
+	}
+	h.commit("rules.yaml", "1")
+	for _, want := range []string{"false", "true"} { // without a test of the alerts, and with one
+		base := h.git("rev-parse", "HEAD")
+		h.commit("rules.yaml", "of "+want)
+		h.want("modules=[]\nsystems=[]\nweb=[]\nunused=[]\nimage=false\nshell=false\nalerts="+want+"\ntexts=true\n", "plan", "-base", base)
+		h.commit("alerts/promql_test.yaml", "after "+want)
 	}
 }

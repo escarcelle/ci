@@ -253,6 +253,12 @@ func (r *repo) since(base string) (changed []string, all bool, err error) {
 // monitoring is a file with alerts, the page that lists them, or a dashboard.
 var monitoring = regexp.MustCompile(`^(alerts/|docs/monitoring\.md$|grafana-dashboard[^/]*\.json$)`)
 
+// monitors reports whether f counts for the alerts. A test of them may read a rule file
+// that lies anywhere.
+func (r *repo) monitors(f string) bool {
+	return monitoring.MatchString(f) || path.Ext(f) == ".yaml" && slices.Contains(r.files, "alerts/promql_test.yaml")
+}
+
 // plan writes the parts a pull request has to check.
 func plan(r *repo, base string, out io.Writer) error {
 	changed, all, err := r.since(base)
@@ -275,8 +281,8 @@ func plan(r *repo, base string, out io.Writer) error {
 	anyOf := func(is func(string) bool) bool {
 		return slices.ContainsFunc(changed, is) || all && slices.ContainsFunc(r.files, is)
 	}
-	shell := anyOf(func(f string) bool { return strings.HasSuffix(f, ".sh") })
-	alerts := anyOf(monitoring.MatchString)
+	shell := anyOf(regexp.MustCompile(`\.sh$|^tests/image-smoke\.conf$`).MatchString)
+	alerts := anyOf(r.monitors)
 	// Any file may be the one a text links to.
 	texts := slices.ContainsFunc(r.files, func(f string) bool { return strings.HasSuffix(f, ".md") })
 	web, err := r.web(changed, all)
