@@ -1,0 +1,29 @@
+{
+  "description": "What deadset finds here and why it stays.",
+  "ignore": [
+    {
+      "code": "DS1701",
+      "symbol": "ts://@escarcelle/lint-config/package.json#stylelint:peer-dependency",
+      "path": "packages/lint-config/package.json",
+      "reason": "stylelint.json is read by it; no source imports it"
+    },
+    {
+      "code": "DS1701",
+      "symbol": "ts://@escarcelle/lint-config/package.json#stylelint:dev-dependency",
+      "path": "packages/lint-config/package.json",
+      "reason": "stylelint.json is read by it; no source imports it"
+    },
+    {
+      "code": "DS1701",
+      "symbol": "ts://@escarcelle/lint-config/package.json#stylelint-config-standard:peer-dependency",
+      "path": "packages/lint-config/package.json",
+      "reason": "stylelint.json extends it by name; no source imports it"
+    },
+    {
+      "code": "DS1701",
+      "symbol": "ts://@escarcelle/lint-config/package.json#stylelint-config-standard:dev-dependency",
+      "path": "packages/lint-config/package.json",
+      "reason": "stylelint.json extends it by name; no source imports it"
+    }
+  ]
+}

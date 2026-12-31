@@ -24,6 +24,7 @@ jobs:
       modules: ${{ steps.plan.outputs.modules }}
       systems: ${{ steps.plan.outputs.systems }}
       web: ${{ steps.plan.outputs.web }}
+      unused: ${{ steps.plan.outputs.unused }}
       image: ${{ steps.plan.outputs.image }}
       shell: ${{ steps.plan.outputs.shell }}
       alerts: ${{ steps.plan.outputs.alerts }}
@@ -423,6 +424,44 @@ jobs:
           . "$FUNCTIONS"
           licences
 
+  unused:
+    needs: plan
+    if: needs.plan.outputs.unused != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: citool
+        uses: $/actions/citool
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          package-manager-cache: false
+      # A version is built in a module of its own: go install refuses it for minutes after a
+      # newer one came out.
+      - name: Code that nobody uses (deadset)
+        env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+          FOLDERS: ${{ needs.plan.outputs.unused }}
+          GOTOOLCHAIN: auto
+          # renovate: datasource=go depName=github.com/cplieger/deadset/v2
+          V: v2.0.0-dev.99
+        run: |
+          export GOBIN=$RUNNER_TEMP/bin PATH=$RUNNER_TEMP/bin:$PATH
+          mkdir "$RUNNER_TEMP/build"
+          fetch() { go get "github.com/cplieger/deadset/v2/cmd/deadset@$V"; }
+          (cd "$RUNNER_TEMP/build" && go mod init build && { fetch || { sleep 20 && fetch; }; } && go install github.com/cplieger/deadset/v2/cmd/deadset) 2>&1 | tail -1
+          failed=
+          jq -e 'length > 0' <<<"$FOLDERS" >/dev/null
+          for folder in $(jq -r '.[]' <<<"$FOLDERS"); do
+            echo "::group::$folder"
+            bash "$CONFIGS/unused.sh" "$V" "$folder" "$(mktemp -d)" || failed="$failed $folder"
+            echo '::endgroup::'
+          done
+          [ -z "$failed" ] || { echo "::error::These did not pass:$failed"; exit 1; }
+
   shell:
     needs: plan
     if: needs.plan.outputs.shell == 'true'
@@ -574,7 +613,7 @@ jobs:
 
   # A part that plan left out is fine; anything else that did not succeed is not.
   validate:
-    needs: [plan, go, go-elsewhere, go-elsewhere-again, web, shell, alerts, texts, image]
+    needs: [plan, go, go-elsewhere, go-elsewhere-again, web, unused, shell, alerts, texts, image]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

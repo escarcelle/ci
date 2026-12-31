@@ -28,7 +28,7 @@
       "description": "A version in a workflow or a Dockerfile, below a comment that names it: # renovate: datasource=... depName=...",
       "managerFilePatterns": ["/^\\.github/workflows/.+\\.yaml$/", "/^actions/.+/action\\.yml$/", "/(^|/)Dockerfile$/"],
       "matchStrings": [
-        "# renovate: datasource=(?<datasource>docker|npm|golang-version|github-releases|github-tags) depName=(?<depName>\\S+)( versioning=(?<versioning>\\S+))?\\s+(ARG )?[A-Z0-9_]+[:=] ?\"?([^\\s:\"]+:)?(?<currentValue>v?[0-9][^\\s@\"]*)(@(?<currentDigest>sha256:[0-9a-f]{64}))?"
+        "# renovate: datasource=(?<datasource>docker|npm|go|golang-version|github-releases|github-tags) depName=(?<depName>\\S+)( versioning=(?<versioning>\\S+))?\\s+(ARG )?[A-Z0-9_]+[:=] ?\"?([^\\s:\"]+:)?(?<currentValue>v?[0-9][^\\s@\"]*)(@(?<currentDigest>sha256:[0-9a-f]{64}))?"
       ]
     },
     {
@@ -128,6 +128,12 @@
         "go.escarcelle.dev/web", "go.escarcelle.dev/web/**", "@escarcelle/web", "go.escarcelle.dev/wiregen", "go.escarcelle.dev/wiregen/**", "go.escarcelle.dev/access", "go.escarcelle.dev/access/**", "@escarcelle/access",
         "github.com/cplieger/go/httpwire", "github.com/cplieger/go/httpwire/**", "@cplieger/httpwire", "github.com/cplieger/go/wiregen/**", "github.com/cplieger/access", "github.com/cplieger/access/**", "@cplieger/access"
       ],
+      "groupName": null,
+      "automerge": false
+    },
+    {
+      "description": "A new deadset can find more than the old one, in every repository. Somebody tries it on a few of them first.",
+      "matchPackageNames": ["github.com/cplieger/deadset/**"],
       "groupName": null,
       "automerge": false
     },

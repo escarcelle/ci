@@ -287,8 +287,17 @@ func plan(r *repo, base string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(out, "modules=%s\nsystems=%s\nweb=%s\nimage=%t\nshell=%t\nalerts=%t\ntexts=%t\n", list(modules), systems, web, image, shell, alerts, texts)
+	_, err = fmt.Fprintf(out, "modules=%s\nsystems=%s\nweb=%s\nunused=%s\nimage=%t\nshell=%t\nalerts=%t\ntexts=%t\n", list(modules), systems, web, list(withTop(modules, web)), image, shell, alerts, texts)
 	return err
+}
+
+// withTop are the folders where unused code is looked for. The top reads the web packages
+// below it as well.
+func withTop(modules []string, web string) []string {
+	if web == "[]" || slices.Contains(modules, ".") {
+		return modules
+	}
+	return append([]string{"."}, modules...)
 }
 
 var (
