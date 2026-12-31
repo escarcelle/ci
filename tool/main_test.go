@@ -219,6 +219,59 @@ func TestNumberNumbersEachModuleByItself(t *testing.T) {
 	h.want(numbers(`["v1.5.0-dev.1","sub/v1.0.0-dev.4"]`, ""), "number", "refs/heads/dev")
 }
 
+func TestARepositoryThatMovedHereBeginsAgain(t *testing.T) {
+	h := newHistory(t)
+	h.commit("go.mod", root, "a.go", "1", "Dockerfile", "1", "core/go.mod", nested, "core/c.go", "1")
+	h.git("tag", "v5.2.0-dev.7")
+	h.git("tag", "core/v1.0.0-dev.12")
+	h.git("branch", "main")
+	h.git("checkout", "-q", "main")
+	h.commit("README.md", "only on main")
+	h.git("tag", "v5.1.5")
+	h.git("tag", "moved/main")
+	h.git("checkout", "-q", "dev")
+	h.git("tag", "moved/dev")
+	first := numbers(`["v1.0.0-dev.1"]`, "v1.0.0-dev.1")
+	h.want(first, "number", dev)
+	h.commit("NOTICE", "1")
+	h.want(first, "number", dev) // core did not move, and nothing in it changed
+	h.git("tag", "v1.0.0-dev.1")
+	h.commit("a.go", "2")
+	h.want(numbers(`["v1.0.0-dev.2"]`, "v1.0.0-dev.2"), "number", dev)
+	h.git("tag", "v1.0.0-dev.2")
+
+	// The old stable version is neither the one before nor in the way of :latest.
+	h.git("tag", "v1.0.0")
+	h.want(stable("[]", "v1.0.0", "v1.0 v1 latest", "v1.0.0-dev.2", "v1.0.0", "", true), "number", "refs/tags/v1.0.0")
+}
+
+func TestAModuleWithANewNameBeginsAgainByItself(t *testing.T) {
+	h := newHistory(t)
+	h.commit("gen/go.mod", "module example.com/old/gen/v3\n", "gen/a.go", "1", "core/go.mod", nested, "core/c.go", "1", "rest/go.mod", "module example.com/old/rest/v2\n", "rest/r.go", "1")
+	h.git("tag", "gen/v3.1.0-dev.4")
+	h.git("tag", "gen/v3.0.0")
+	h.git("tag", "core/v1.0.0-dev.12")
+	h.git("tag", "rest/v2.0.0")
+	h.git("tag", "gen/moved/dev")
+	h.commit("gen/go.mod", "module example.com/gen\n", "core/c.go", "2", "rest/r.go", "2")
+	h.want(numbers(`["core/v1.0.0-dev.13","gen/v1.0.0-dev.1","rest/v2.1.0-dev.1"]`, ""), "number", dev)
+}
+
+func TestAnOldNumberInTheWayIsNamed(t *testing.T) {
+	h := newHistory(t)
+	h.commit("go.mod", root, "a.go", "1")
+	h.git("tag", "v1.0.0")
+	h.git("tag", "v3.0.0")
+	h.git("tag", "moved/dev")
+	_, err := h.run("number", dev)
+	if err == nil || !strings.Contains(err.Error(), "rename it to legacy/v1.0.0") {
+		t.Errorf("got %v", err)
+	}
+	h.git("tag", "legacy/v1.0.0", "v1.0.0")
+	h.git("tag", "-d", "v1.0.0")
+	h.want(numbers(`["v1.0.0-dev.1"]`, ""), "number", dev)
+}
+
 func TestNumberIgnoresAPatchOfTheReleaseBranch(t *testing.T) {
 	h := newHistory(t)
 	h.commit("go.mod", root, "a.go", "1")

@@ -71,7 +71,9 @@ type repo struct {
 	files []string
 	parts []part
 	npm   map[string]npmPackage // by folder
-	tags  []tag
+	tags  []tag                 // the versions that count
+	taken []tag                 // every number there is
+	old   map[string]bool
 }
 
 // part is a directory that gets versions of its own: a Go module, the root with
@@ -134,14 +136,45 @@ func load(dir string) (*repo, error) {
 	if packErr := r.loadPackages(); packErr != nil {
 		return nil, packErr
 	}
-	r.tags, err = r.versions()
+	if movedErr := r.moved(); movedErr != nil {
+		return nil, movedErr
+	}
+	r.tags, err = r.versions("--merged", "HEAD")
 	return r, err
 }
 
-// versions are the tags in HEAD's history that name a version.
-func (r *repo) versions() ([]tag, error) {
-	names, err := r.git("tag", "--merged", "HEAD")
-	return parseTags(names), err
+// versions are the tags that name a version and count, those in HEAD's history alone with
+// "--merged", "HEAD".
+func (r *repo) versions(where ...string) ([]tag, error) {
+	names, err := r.git(append([]string{"tag"}, where...)...)
+	return slices.DeleteFunc(parseTags(names), func(t tag) bool { return r.old[t.name] }), err
+}
+
+var mark = regexp.MustCompile(`^(.*/)?moved/[^/]+$`)
+
+// moved finds the versions a part had before it came here, or before it got another name.
+// A mark moved/<branch>, below the folder of the part, stands on the last commit of that
+// time. Behind it the count begins again.
+func (r *repo) moved() error {
+	names, err := r.git("tag")
+	if err != nil {
+		return err
+	}
+	r.taken, r.old = parseTags(names), map[string]bool{}
+	for _, m := range names {
+		found := mark.FindStringSubmatch(m)
+		if found == nil {
+			continue
+		}
+		before, err := r.git("tag", "--merged", m)
+		if err != nil {
+			return err
+		}
+		for _, t := range parseTags(before) {
+			r.old[t.name] = r.old[t.name] || t.prefix == found[1]
+		}
+	}
+	return nil
 }
 
 func modulePath(gomod string) string {
@@ -363,8 +396,9 @@ func (r *repo) shipped(p part, last tag) ([]string, error) {
 
 // nextTag numbers the next test version of p. After the stable 1.2.0 it is
 // 1.3.0-dev.1, before the first stable version 1.0.0-dev.1. A patch belongs to
-// the release branch and never comes from here.
-func nextTag(tags []tag, p part, start string) (tag, error) {
+// the release branch and never comes from here. A number that is taken is never made
+// again, even when it does not count any more.
+func nextTag(tags, taken []tag, p part, start string) (tag, error) {
 	n := tag{prefix: p.prefix(), v: [3]int{max(pathMajor(p.Module), 1), 0, 0}}
 	if t, ok := newest(tags, n.prefix, nil); ok {
 		v := t.v
@@ -383,10 +417,14 @@ func nextTag(tags []tag, p part, start string) (tag, error) {
 	if p.Module != "" && !p.Image && max(pathMajor(p.Module), 1) != n.v[0] {
 		return n, fmt.Errorf("%s: the module path %s does not fit version %d", p.Dir, p.Module, n.v[0])
 	}
-	for _, t := range tags {
-		if t.prefix == n.prefix && t.v == n.v {
-			n.dev = max(n.dev, t.dev)
+	for _, t := range taken {
+		if t.prefix != n.prefix || t.v != n.v {
+			continue
 		}
+		if t.dev == 0 {
+			return n, fmt.Errorf("%s is out already, from before the move: rename it to legacy/%s", t, t)
+		}
+		n.dev = max(n.dev, t.dev)
 	}
 	n.dev++
 	return n, nil

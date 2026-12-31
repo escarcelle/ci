@@ -125,6 +125,12 @@ The branch `badges` of a repository holds what its README can show with [shields
 - A Go module in a folder of its own has numbers of its own, `folder/v1.0.0-dev.1`, and its own branch, `release/folder/1.0`.
 - A change to tests, workflows or Markdown files alone makes no new version, except to a text that a program carries inside itself (`//go:embed`). A repository with neither a Go module nor an image nor a package at the top, such as this one, is numbered as a whole, workflows included.
 
+### A repository that moved here
+
+Its numbers begin again at `v1.0.0-dev.1`, whatever it had before. Two marks say where: the tags `moved/dev` and `moved/main` on the last commits of the two old branches. No version before them counts any more, and all of them stay, with their pages and links. A number that exists is not made again, so an old `v1.0.0` has to be renamed to `legacy/v1.0.0` first.
+
+A Go module in a folder that gets another name has marks of its own, `folder/moved/dev`.
+
 ### Make a stable version
 
 ```sh
