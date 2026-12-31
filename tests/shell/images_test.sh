@@ -31,27 +31,34 @@ chmod +x "$root/bin/docker" "$root/bin/gh"
 export PATH=$root/bin:$PATH ROOT=$root GITHUB_REPOSITORY=o/r GITHUB_SHA=c1 GITHUB_RUN_ID=7
 work=$root/work && mkdir "$work" && cd "$work" || exit 1
 
-is 'one image needs nothing' "$(bash "$configs/images.sh" plan | paste -sd' ')" 'names=[] first=[] second=[] third=[]'
-touch docker-bake.hcl
+images() { bash "$configs/images.sh" "$@" 2>/dev/null; }
+is 'one image needs nothing' "$(images plan | paste -sd' ')" 'names=[] first=[] second=[] third=[]'
 for name in base build browser host; do mkdir -p "images/$name" && touch "images/$name/Dockerfile"; done
+said() { images "$1" | grep -oE 'need a docker-bake|need tests/images-test|differ|More than three'; }
+is 'images without the file are refused' "$(said plan)" 'need a docker-bake'
+touch docker-bake.hcl
+is 'and images that nothing starts' "$(said build)" 'need tests/images-test'
+mkdir tests && touch tests/images-test.sh
 cat >"$root/bake.json" <<'JSON'
 {"group": {"default": {"targets": ["base", "build", "browser", "host"]}}, "target": {
   "base": {"context": ".", "dockerfile": "images/base/Dockerfile"},
-  "build": {"contexts": {"ghcr.io/o/r-base:dev": "target:base"}},
-  "browser": {"contexts": {"ghcr.io/o/r-build:dev": "target:build", "files": "./files"}},
-  "host": {}}}
+  "build": {"dockerfile": "images/build/Dockerfile", "contexts": {"ghcr.io/o/r-base:dev": "target:base"}},
+  "browser": {"dockerfile": "images/browser/Dockerfile", "contexts": {"ghcr.io/o/r-build:dev": "target:build", "files": "./files"}},
+  "host": {"dockerfile": "images/host/Dockerfile"}}}
 JSON
-is 'each waits for the one it builds on' "$(bash "$configs/images.sh" plan | sed -n 's/^\([a-z]*\)=\(.*\)/\1 \2/p' | while read -r step list; do echo "$step $(jq -r 'map(.name? // .) | join(",")' <<<"$list")"; done | paste -sd' ')" \
+is 'each waits for the one it builds on' "$(images plan | sed -n 's/^\([a-z]*\)=\(.*\)/\1 \2/p' | while read -r step list; do echo "$step $(jq -r 'map(.name? // .) | join(",")' <<<"$list")"; done | paste -sd' ')" \
   'names base,browser,build,host first base,host second build third browser'
-is 'and takes it from the same commit' "$(bash "$configs/images.sh" plan | sed -n 's/^third=//p' | jq -r '.[0].set')" \
-  $'*.platform=linux/amd64\n*.platform=linux/arm64\n*.args.PKG_REFRESH=7\nbrowser.contexts.ghcr.io/o/r-build:dev=docker-image://ghcr.io/o/r-build:sha-c1'
-is 'all are built at once under one kind of name' "$(bash "$configs/images.sh" build) $(cat "$root/built")" \
+is 'and takes it from the same run' "$(images plan | sed -n 's/^third=//p' | jq -r '.[0].set')" \
+  $'*.platform=linux/amd64\n*.platform=linux/arm64\n*.args.PKG_REFRESH=7\nbrowser.contexts.ghcr.io/o/r-build:dev=docker-image://ghcr.io/o/r-build:run-7'
+is 'all are built at once under one kind of name' "$(images build) $(cat "$root/built")" \
   'built=r-base:test r-browser:test r-build:test r-host:test --set=base.tags=r-base:test --set=browser.tags=r-browser:test --set=build.tags=r-build:test --set=host.tags=r-host:test'
 mkdir -p images/late && touch images/late/Dockerfile
-is 'a folder that is no target is refused' "$(bash "$configs/images.sh" plan >/dev/null && echo taken)" ''
-rm -r images/late
-jq '.target.host.contexts = {"x": "target:browser"}' "$root/bake.json" >"$root/deep" && mv "$root/deep" "$root/bake.json"
-is 'four on top of each other are refused' "$(bash "$configs/images.sh" plan 2>/dev/null)" ''
+is 'a folder that is no target is refused' "$(said plan)" differ
+rm -r images/late && cp "$root/bake.json" "$root/good"
+jq '.target.host.dockerfile = "images/base/Dockerfile"' "$root/good" >"$root/bake.json"
+is 'and a target that builds another folder' "$(said build)" differ
+jq '.target.host.contexts = {"x": "target:browser"}' "$root/good" >"$root/bake.json"
+is 'four on top of each other are refused at once' "$(said build)" 'More than three'
 
 # shellcheck disable=SC2016 # for the stand-in
 cp "$configs/choose.sh" "$root/" && printf 'echo "numbered $2 as $3"\n' >"$root/number.sh"

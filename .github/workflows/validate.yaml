@@ -659,20 +659,20 @@ jobs:
         with:
           image: candidate
       - id: citool
-        if: ${{ !cancelled() && hashFiles('docker-bake.hcl') != '' }}
+        if: ${{ !cancelled() && hashFiles('docker-bake.hcl', 'images/*/Dockerfile') != '' }}
         uses: $/actions/citool
       - name: The images in images/
         id: more
-        if: ${{ !cancelled() && hashFiles('docker-bake.hcl') != '' }}
+        if: ${{ !cancelled() && hashFiles('docker-bake.hcl', 'images/*/Dockerfile') != '' }}
         env:
           CONFIGS: ${{ steps.citool.outputs.configs }}
         run: bash "$CONFIGS/images.sh" build | tee -a "$GITHUB_OUTPUT"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: ${{ !cancelled() && hashFiles('tests/images-test.sh') != '' && hashFiles('go.mod') != '' }}
+        if: ${{ !cancelled() && steps.more.outputs.built != '' && hashFiles('go.mod') != '' }}
         with:
           go-version-file: go.mod
       - name: The tests that start them (tests/images-test.sh)
-        if: ${{ !cancelled() && steps.more.outcome == 'success' && hashFiles('tests/images-test.sh') != '' }}
+        if: ${{ !cancelled() && steps.more.outputs.built != '' }}
         run: |
           docker tag candidate "${GITHUB_REPOSITORY#*/}:test"
           bash tests/images-test.sh

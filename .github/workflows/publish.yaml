@@ -111,7 +111,8 @@ jobs:
       target: ${{ matrix.image.name }}
       set: ${{ matrix.image.set }}
       meta-images: ghcr.io/${{ github.repository }}-${{ matrix.image.name }}
-      meta-tags: type=raw,value=sha-${{ github.sha }}
+      # A name of this run, because another one can build the same commit anew.
+      meta-tags: type=raw,value=run-${{ github.run_id }}
     secrets: &registry
       registry-auths: |
         - registry: ghcr.io
@@ -166,7 +167,7 @@ jobs:
           docker pull -q "$IMAGE"
           # The tests of the other images ran before the merge. Here each has to start.
           for name in $(jq -r '.[]' <<<"$IMAGES"); do
-            docker run --rm --entrypoint true "ghcr.io/$GITHUB_REPOSITORY-$name:sha-$GITHUB_SHA"
+            docker run --rm --entrypoint true "ghcr.io/$GITHUB_REPOSITORY-$name:run-$GITHUB_RUN_ID"
           done
           docker logout ghcr.io
       - uses: $/actions/try-image
@@ -320,7 +321,7 @@ jobs:
           echo "${digest#sha256:}  $IMAGE" >"$RUNNER_TEMP/images"
           for name in $(jq -r '.[]' <<<"$IMAGES"); do
             built=
-            [ -z "$BUILT" ] || built=$(docker buildx imagetools inspect "$IMAGE-$name:sha-$GITHUB_SHA" --format '{{.Manifest.Digest}}')
+            [ -z "$BUILT" ] || built=$(docker buildx imagetools inspect "$IMAGE-$name:run-$GITHUB_RUN_ID" --format '{{.Manifest.Digest}}')
             digest=$(bash "$CONFIGS/choose.sh" "$IMAGE-$name" "$built")
             echo "${digest#sha256:}  $IMAGE-$name" >>"$RUNNER_TEMP/images"
           done
