@@ -257,6 +257,12 @@ func TestAModuleWithANewNameBeginsAgainByItself(t *testing.T) {
 	h.want(numbers(`["core/v1.0.0-dev.13","gen/v1.0.0-dev.1","rest/v2.1.0-dev.1"]`, ""), "number", dev)
 }
 
+func TestAModuleNobodyOutsideCanUseGetsNoNumber(t *testing.T) {
+	h := newHistory(t)
+	h.commit("go.mod", root, "a.go", "1", "internal/gen/go.mod", "module example.com/lib/internal/gen\n", "internal/gen/g.go", "1", "internals/go.mod", "module example.com/lib/internals\n", "internals/i.go", "1")
+	h.want(numbers(`["v1.0.0-dev.1","internals/v1.0.0-dev.1"]`, ""), "number", dev)
+}
+
 func TestAnOldNumberInTheWayIsNamed(t *testing.T) {
 	h := newHistory(t)
 	h.commit("go.mod", root, "a.go", "1")

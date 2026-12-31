@@ -67,13 +67,14 @@ const goMod = "go.mod"
 
 // repo is what the working tree and its tags hold.
 type repo struct {
-	dir   string
-	files []string
-	parts []part
-	npm   map[string]npmPackage // by folder
-	tags  []tag                 // the versions that count
-	taken []tag                 // every number there is
-	old   map[string]bool
+	dir     string
+	files   []string
+	parts   []part
+	npm     map[string]npmPackage // by folder
+	tags    []tag                 // the versions that count
+	taken   []tag                 // every number there is
+	old     map[string]bool
+	carried []string // every pattern of a //go:embed
 }
 
 // part is a directory that gets versions of its own: a Go module, the root with
@@ -91,8 +92,11 @@ type part struct {
 // published is false for a tool of the repository.
 func (p part) published() bool { return p.Image || p.Whole || p.Package || p.library() }
 
-// library is a Go module others can ask for. That of a tool has a path without a dot.
-func (p part) library() bool { return p.Code && strings.Contains(p.Module, ".") }
+// library is a Go module others can ask for. That of a tool has a path without a dot, and
+// one below a folder internal can be used by nobody outside.
+func (p part) library() bool {
+	return p.Code && strings.Contains(p.Module, ".") && !strings.Contains(p.Module+"/", "/internal/")
+}
 
 func (p part) prefix() string {
 	if p.Dir == "." {
@@ -344,10 +348,16 @@ func (r *repo) ships(f string) bool {
 var embed = regexp.MustCompile(`(?m)^[ \t]*//go:embed (.+)$`)
 
 func (r *repo) embedded(f string) bool {
-	return slices.ContainsFunc(r.files, func(source string) bool {
-		// A pattern may also name a folder above f.
+	if r.carried == nil {
+		r.carried = []string{}
+		for _, source := range r.files {
+			r.carried = append(r.carried, r.embeds(source)...)
+		}
+	}
+	return slices.ContainsFunc(r.carried, func(pattern string) bool {
+		// It may also name a folder above f.
 		for name := f; name != "."; name = path.Dir(name) {
-			if slices.ContainsFunc(r.embeds(source), func(pattern string) bool { ok, _ := path.Match(pattern, name); return ok }) {
+			if ok, _ := path.Match(pattern, name); ok {
 				return true
 			}
 		}
