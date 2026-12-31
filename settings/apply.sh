@@ -23,6 +23,10 @@ while IFS=$'\t' read -r id name; do
   gh api -X DELETE "repos/$repo/rulesets/$id"
   echo "removed $name"
 done <<<"$have"
+for old in dev main; do
+  # From before there were rules. GitHub says 404 where there is none.
+  gh api -X DELETE "repos/$repo/branches/$old/protection" --silent 2>/dev/null && echo "removed the old protection of $old" || true
+done
 branch=$(gh api "repos/$repo/git/matching-refs/heads/dev" --jq '.[] | select(.ref == "refs/heads/dev") | "dev"')
 gh api -X PATCH "repos/$repo" ${branch:+-f "default_branch=$branch"} -F allow_auto_merge=true -F delete_branch_on_merge=true \
   -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false \

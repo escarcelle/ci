@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests configs/renew.sh against a gh that keeps one issue in a file and writes down each order.
+# Tests configs/renew.sh and configs/issue.sh against a gh that keeps one issue in a file and writes down each order.
 set -uo pipefail
 configs=$(cd -- "$(dirname -- "$0")/../../configs" && pwd)
 root=$(mktemp -d)
