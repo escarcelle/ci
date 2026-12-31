@@ -66,15 +66,17 @@ $differ"
 # The version is written into an image when it is published (number.sh). A program that does
 # not read it would say "dev" for ever.
 version() {
-  local said
+  local said code
   [ -f go.mod ] || return 0
   if ! git grep -q BUILD_VERSION -- '*.go' ':(exclude)*_test.go'; then
+    ! grep -qE '^ARG BUILD_VERSION' Dockerfile || fail 'the Dockerfile takes BUILD_VERSION while it builds, where it is always empty. Read the variable in the program when it starts'
     echo '::warning::No program here reads BUILD_VERSION, so this image will not know its version'
     return 0
   fi
-  # A server that does not know the word would start, so it has to end by itself.
-  said=$(timeout -k 5 30 docker run --rm -e BUILD_VERSION=v0.0.1-tried "$image" version 2>&1) \
-    || fail "started with the word \"version\", the image does not end well within 30 seconds, and says: ${said:-nothing}"
+  # A server that does not know the word would start, and can ignore that it is to stop.
+  said=$(timeout -k 5 30 docker run --name version-$$ -e BUILD_VERSION=v0.0.1-tried "$image" version 2>&1) && code=0 || code=$?
+  docker rm -f version-$$ >/dev/null 2>&1 || true
+  [ "$code" = 0 ] || fail "started with the word \"version\", the image does not end well within 30 seconds, and says: ${said:-nothing}"
   case $said in
     *v0.0.1-tried*) echo 'it says its version' ;;
     *) fail "started with the word \"version\" and BUILD_VERSION=v0.0.1-tried, the image does not say it, but: ${said:-nothing}" ;;
