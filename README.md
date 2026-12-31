@@ -42,7 +42,7 @@ The tests of an image are one of two files, or both:
 - `tests/image-smoke.conf` sets `SMOKE_APP_NAME`, and if needed `SMOKE_RUN_ARGS` (options of `docker run`), `SMOKE_TIMEOUT` (120 seconds) and `SMOKE_LOG_PATTERN` (a text the log must hold). The image is started and has to become healthy. Then the function `smoke_verify` of the file is called, with the container's name in `SMOKE_CONTAINER`, and at the end `smoke_cleanup`.
 - `tests/image-test.sh <image>` does everything by itself.
 
-Before them, every image is checked for its licence texts in `/usr/share/licenses`: its own in a folder named after the repository, and those of what it brings along. Alpine's packages are compared one by one with what is installed. A repository that keeps their names in `licenses/APK-MANIFEST` is told of each package that comes or goes.
+Before them, every image is checked for its licence texts in `/usr/share/licenses`: its own in a folder named after the repository, and those of what it brings along. Alpine's packages are compared one by one with what is installed. The repository keeps their names in `licenses/APK-MANIFEST`, one on each line, so that a package that comes or goes is noticed.
 
 ### Licence texts in an image
 
