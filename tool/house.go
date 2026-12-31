@@ -130,7 +130,7 @@ func (r *repo) orphans() ([]string, error) {
 	return []string{fault(r.files[i], "It is a generated file, and no program here is built with wiregen, so nothing keeps it up to date")}, nil
 }
 
-var private = regexp.MustCompile(`(?m)^(replace|exclude)\b`)
+var private = regexp.MustCompile(`(?m)^[ \t]*(replace|exclude)[ \t(]`)
 
 // private looks for lines in the go.mod of a library that Go obeys only here. Who loads
 // the library gets other code than its tests ran with.

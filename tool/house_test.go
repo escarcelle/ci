@@ -24,7 +24,7 @@ func TestHouseNamesEachBrokenRule(t *testing.T) {
 			want:  []string{"sub/LICENSE", "sub/NOTICE"},
 		},
 		"a library with lines that hold for us alone": {
-			files: []string{"sub/go.mod", nested + "\nreplace a.b/c => ../c\n\nexclude (\n\ta.b/d v1.0.0\n)\n", "sub/a.go", "package sub", "sub/LICENSE", "L", "sub/NOTICE", goodNotice},
+			files: []string{"sub/go.mod", nested + "\n\treplace a.b/c => ../c\n\nexclude(\n\ta.b/d v1.0.0\n)\n\nrequire (\n\treplace.example/x v1.0.0\n)\n", "sub/a.go", "package sub", "sub/LICENSE", "L", "sub/NOTICE", goodNotice},
 			want:  []string{"sub/go.mod", "sub/go.mod"},
 		},
 		"a module that is only a tool": {files: []string{"sub/go.mod", "module tool\n", "sub/a.go", "package main"}},

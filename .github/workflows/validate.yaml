@@ -100,10 +100,12 @@ jobs:
       - name: YAML and TOML files can be read
         if: ${{ !cancelled() }}
         run: |
-          git ls-files -z -- '*.yaml' '*.yml' ':(exclude)*testdata/*' ':(exclude)*fixtures/*' |
-            xargs -0 -r pipx run yamllint==1.38.0 -d '{rules: {key-duplicates: enable}}'
-          git ls-files -z -- '*.toml' ':(exclude)*testdata/*' ':(exclude)*fixtures/*' |
-            xargs -0 -r python3 -c 'import sys, tomllib; [tomllib.load(open(f, "rb")) for f in sys.argv[1:] if not print(f)]'
+          samples=(':(exclude,glob)**/testdata/**' ':(exclude,glob)**/fixtures/**')
+          git ls-files -z -- '*.yaml' '*.yml' "${samples[@]}" |
+            xargs -0 -r pipx run yamllint==1.38.0 -d '{rules: {key-duplicates: enable}}' --
+          # -I, or a file tomllib.py of the request would run here.
+          git ls-files -z -- '*.toml' "${samples[@]}" |
+            xargs -0 -r python3 -I -c 'import sys, tomllib; [tomllib.load(open(f, "rb")) for f in sys.argv[1:] if not print(f)]'
       - id: gitleaks
         if: ${{ !cancelled() }}
         uses: $/actions/gitleaks
@@ -182,7 +184,9 @@ jobs:
       - if: ${{ !cancelled() }}
         uses: $/actions/gitleaks
       - if: ${{ !cancelled() }}
-        run: PATH="$RUNNER_TEMP/gitleaks:$PATH" go test -race -count=1 -timeout 20m ./...
+        run: echo "$RUNNER_TEMP/gitleaks" >>"$GITHUB_PATH"
+      - if: ${{ !cancelled() }}
+        run: go test -race -count=1 -timeout 20m ./...
       - name: go vet, for both kinds of machine
         if: ${{ !cancelled() }}
         run: go vet ./... && GOARCH=arm64 go vet ./...
