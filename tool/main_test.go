@@ -369,6 +369,6 @@ func TestPlanLooksAtWhatMonitorsAnApp(t *testing.T) {
 		base := h.git("rev-parse", "HEAD")
 		h.commit("rules.yaml", "of "+want)
 		h.want("modules=[]\nsystems=[]\nweb=[]\nunused=[]\nimage=false\nshell=false\nalerts="+want+"\ntexts=true\n", "plan", "-base", base)
-		h.commit("alerts/promql_test.yaml", "rule_files: [../rules.yaml]")
+		h.commit("alerts/promql_test.yaml", "after "+want)
 	}
 }
