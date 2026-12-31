@@ -39,7 +39,7 @@ n=$((n > ${VOID:-0} ? n - ${VOID:-0} : 0))
 save() { jq -nc --argjson n "$n" '{files: {a: {mutants: [range($n) | {status: "Killed"}]}}}' >"$kept"; }
 trap 'save; exit 130' INT
 while [ "$n" -lt "$CHANGES" ]; do
-  [ -z "${BROKEN:-}" ] || exit 1
+  [ -z "${BROKEN:-}" ] || { [ "$BROKEN" != half ] || printf '{"files": {' >"$kept" && exit 1; }
   sleep 1 && n=$((n + 1))
 done
 save
@@ -71,6 +71,7 @@ is 'a small one starts anew' "$(CHANGES=2 night 60 && grep began "$root/started"
 later
 is 'a night without any answer is red and keeps nothing' "$(CHANGES=9 BROKEN=1 night 60)" '1 1 true true false  '
 is 'and it stays due' "$(due)" due
+is 'nor do results count that break off in the middle' "$(CHANGES=9 BROKEN=half night 60)" '1 1 true true false  '
 rm -r "$kept"
 is 'a night that is too short keeps what it has' "$(CHANGES=6 night 3 | sed 's/ [0-9]* saved/ N saved/')" '0 1 false true false N saved=true'
 is 'the next night goes on' "$(due)" due

@@ -62,7 +62,7 @@ run() {
   # Stryker ends with 1 below the score a package asks for, so its report says that it is through.
   [ ! -f reports/mutation/mutation.json ] || through=true
   # Not whether there are more answers than before: a change of the code takes some away.
-  [ "$through" = true ] || [ "$kept/kept.json" -nt "$started" ] || {
+  { [ "$kept/kept.json" -nt "$started" ] && jq -e .files "$kept/kept.json" >/dev/null; } || {
     echo "::error::Stryker came to no answer in this night (exit code $code), see above"
     exit 1
   }

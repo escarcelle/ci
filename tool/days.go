@@ -66,7 +66,7 @@ func days(r *repo, repository string, run int64, out io.Writer) error {
 
 var (
 	strykerSettings = regexp.MustCompile(`(^|/)stryker\.config\.[a-z]+$`)
-	without         = regexp.MustCompile(`"weekly": *false`)
+	without         = regexp.MustCompile(`"weekly"\s*:\s*false`)
 )
 
 // stryker names the first job of each web package with settings for Stryker. One with a
