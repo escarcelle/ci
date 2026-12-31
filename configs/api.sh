@@ -5,10 +5,11 @@
 # go.mod: `<package>: <line of the report>`.
 set -euo pipefail
 module=$(go list -m)
-[ "$(go list -f '{{.Name}}' . 2>/dev/null)" != main ] || {
+# A program may lie below cmd/, so the image tells it too.
+if [ -f Dockerfile ] || [ "$(go list -f '{{.Name}}' . 2>/dev/null)" = main ]; then
   echo 'a program, which nobody builds upon'
   exit 0
-}
+fi
 versions=$(GOFLAGS='' go list -m -versions -f '{{range .Versions}}{{println .}}{{end}}' "$module") || {
   echo "::warning::The versions of $module cannot be read, so nothing is compared. In a private repository that is always so."
   exit 0
