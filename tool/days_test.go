@@ -28,6 +28,16 @@ func TestDaysSpreadsALargeModuleOverSeveralMutationJobs(t *testing.T) {
 	h.want("week=true\nfuzz=[]\nlinks=true\n"+`mutants=[{"dir":".","without":""},{"dir":"sub","without":"^(big/deep/|small/)[^/]*$"},{"dir":"sub","without":"^(big/|)[^/]*$"}]`+"\nstryker=[]\n", "days", "o/r")
 }
 
+func TestDaysNamesTheWebPackagesWithStryker(t *testing.T) {
+	h := newHistory(t)
+	page := `{"scripts": {"typecheck": "tsc", "lint": "eslint .", "test": "vitest run"}, "devDependencies": {"playwright": "1.0.0"}, "ci": {"shards": 3}}`
+	h.commit("web/package.json", page, "web/package-lock.json", "{}", "web/stryker.config.json", "{}", "web/stryker.config.mjs", "",
+		"out/package.json", page, "out/package-lock.json", "{}", "out/stryker.config.json", "{}", "out/stryker.weekly.json", `{ "weekly": false }`,
+		"testdata/stryker.config.json", "{}")
+	h.want("week=true\nfuzz=[]\nlinks=true\nmutants=[]\n"+
+		`stryker=[{"dir":"web","node":"lts/*","shard":"1/3","checks":true,"browsers":"chromium","server":"","serverTags":""}]`+"\n", "days", "o/r")
+}
+
 func TestSpreadGivesEachPackageToOneJob(t *testing.T) {
 	packages := map[string]int{"": 70_000, "a/": 90_000, "a/b/": 1, "a.b/": 40_000, "a/b/c/": 60_000, "d/": 20_000}
 	jobs := spread(packages)

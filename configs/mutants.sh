@@ -10,18 +10,19 @@ title=${TITLE:-Changes that no test notices}
 mark=${MARK:-'`//nomutant:<kind>` on its line'}
 found=$(mktemp -d)
 find "$1" -name '*.json' -exec cat {} + | jq -s . >"$found/all"
-jq -r --arg at "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA" '
+jq -r --arg at "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob" --arg commit "$GITHUB_SHA" '
   def code: gsub("\\s+"; " ") | sub("^ "; "") | gsub("`(?=`)"; "` ") | if length > 160 then .[:160] + " …" else . end | "`` \(.) ``";
-  [.[] | .dir as $dir | .files[].mutations[] | {file: (if $dir == "." then "" else "\($dir)/" end + (.id | split(":")[0]))} + .] as $all
+  [.[] | .dir as $dir | (.commit // $commit) as $commit | .files[].mutations[] | {$commit, file: (if $dir == "." then "" else "\($dir)/" end + (.id | split(":")[0]))} + .] as $all
   | ($all | map(select(.status == "LIVED" or .status == "FLAKY")) | sort_by(.file, .line, .column)) as $lived
   | ($all | map(select(.status == "NOT COVERED"))) as $untested
   | ($all | map(select(.status | IN("TIMED OUT", "RUN TIMED OUT", "ERRORED"))) | length) as $unknown
   | ($all | map(select(.status == "KILLED")) | length) as $noticed
   | "One small thing at a time was changed in the program, and its tests ran each time. They noticed \($noticed) of \($noticed + ($lived + $untested | length)) changes. A mistake in one of the places below would not be noticed either.",
+    (.[] | select(.below) | "\nThe tests in \(.dir) notice less than its own settings ask for."),
     ($lived | group_by(.file)[] | "\n### \(.[0].file)\n",
-      (.[] | "- [Line \(.line), column \(.column)](\($at)/\(.file)#L\(.line)), \(.kind // (.type | ascii_downcase | gsub("_"; "-")))\(if .status == "FLAKY" then ", noticed only sometimes" else "" end)" + if .mutated then ": \(.mutated | code) in place of \(.original | code)" else "" end)),
+      (.[] | "- [Line \(.line), column \(.column)](\($at)/\(.commit)/\(.file)#L\(.line)), \(.kind // (.type | ascii_downcase | gsub("_"; "-")))\(if .status == "FLAKY" then ", noticed only sometimes" else "" end)" + if .mutated then ": \(.mutated | code) in place of \(.original | code)" else "" end)),
     if ($untested | length) > 0 then "\n### Where no test runs\n", ($untested | group_by(.file)[] | "- \(.[0].file): \(length) changes") else empty end,
-    if any(.[]; .more) then "\nThe tests of this package take several nights, and the next one goes on. More places may come." else empty end,
+    if any(.[]; .more) then "\nThis is not all yet: it takes several nights, and the next one goes on." else empty end,
     if $unknown > 0 then "\n\($unknown) more gave no answer, because the program then ran without an end or took all the memory." else empty end' "$found/all" >"$found/list"
 
 # An issue holds 65,536 characters.
@@ -31,6 +32,8 @@ printf '\nFound by %s. The next look is in a month, or when somebody starts the 
 
 open=$(gh issue list --author 'github-actions[bot]' --state open --limit 1000 --json number,title --jq "[.[] | select(.title == \"$title\").number][0] // empty")
 if ! grep -q '^###' "$found/list"; then
+  # Before the end of a round nobody knows whether that stays so.
+  [ "$(jq 'any(.[]; .more)' "$found/all")" = false ] || exit 0
   [ -z "$open" ] || gh issue close "$open" --comment "Nothing is left that the tests miss: $RUN"
 elif [ -n "$open" ]; then
   # A changed text sends no message, a comment does.
@@ -42,6 +45,8 @@ else
   gh issue create --title "$title" --assignee cplieger --body-file "$found/body"
 fi
 
+# A badge says what the whole round found.
+[ "$(jq 'any(.[]; .more)' "$found/all")" = false ] || exit 0
 read -r score colour < <(jq -r '[.[].files[].mutations[].status] | (map(select(. == "KILLED")) | length) as $k | (map(select(IN("LIVED", "FLAKY", "NOT COVERED"))) | length) as $l
   | if $k + $l == 0 then "- -" else ($k * 1000 / ($k + $l) | floor / 10) as $s
     | "\($s)% \(if $s >= 85 then "brightgreen" elif $s >= 75 then "green" elif $s >= 50 then "yellow" elif $s >= 30 then "orange" else "red" end)" end' "$found/all")

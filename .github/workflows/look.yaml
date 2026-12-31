@@ -245,14 +245,14 @@ jobs:
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: bash "$CONFIGS/mutants.sh" "$RUNNER_TEMP/found"
 
-  # The same for each web package that brings Stryker and its settings along. A package too
-  # large for one night goes on in the next, and tries only what changed when its month comes
-  # again. One that is through in a night starts anew each month.
+  # The same for each web package that brings Stryker and its settings along, with one job
+  # for each, however large it is: what it cannot finish in a night the next one does.
   stryker:
     needs: days
     if: needs.days.outputs.stryker != '[]'
     strategy:
       fail-fast: false
+      max-parallel: 6
       matrix:
         part: ${{ fromJSON(needs.days.outputs.stryker) }}
     runs-on: ubuntu-latest
@@ -261,7 +261,7 @@ jobs:
       actions: read
       contents: read
     outputs:
-      ran: ${{ steps.kept.outputs.go }}
+      saved: ${{ steps.run.outputs.saved }}
     defaults:
       run:
         shell: bash
@@ -274,23 +274,17 @@ jobs:
         uses: $/actions/citool
       - id: kept
         env:
+          BY_HAND: ${{ github.event_name == 'workflow_dispatch' }}
           CONFIGS: ${{ steps.citool.outputs.configs }}
           DIR: ${{ matrix.part.dir }}
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-          MONTH: ${{ needs.days.outputs.links }}
         run: |
+          echo "until=$(($(date +%s) + 19800))" >>"$GITHUB_OUTPUT" # 25 minutes before GitHub ends the job
           bash "$CONFIGS/stryker.sh" fetch "$DIR" "$RUNNER_TEMP/kept"
-          state=$(cat "$RUNNER_TEMP/kept/state" 2>/dev/null) || state='0 more'
-          echo "kept so far: $state"
-          case "$state,$MONTH" in
-            *more,*) ;;
-            *,false) exit 0 ;;
-            '1 done,true') rm -r "$RUNNER_TEMP/kept" ;;
-            *) sed -i 's/done/more/' "$RUNNER_TEMP/kept/state" ;;
-          esac
-          echo go=true >>"$GITHUB_OUTPUT"
-          echo "name=stryker-${DIR//\//+}" >>"$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/kept/state.json" 2>/dev/null || echo 'nothing is kept'
+          bash "$CONFIGS/stryker.sh" due "$RUNNER_TEMP/kept" || { echo 'it is not due'; exit 0; }
+          echo "go=stryker-${DIR//\//+}" >>"$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.kept.outputs.go
         with:
@@ -312,23 +306,27 @@ jobs:
           TAGS: ${{ matrix.part.serverTags }}
         run: go build -C "$SERVER" -tags "$TAGS" -o "$RUNNER_TEMP/server" .
       - name: Mutation tests (Stryker)
+        id: run
         if: steps.kept.outputs.go
         env:
           CONFIGS: ${{ steps.citool.outputs.configs }}
           CPLIEGER_BROWSERS: ${{ matrix.part.browsers && 'chromium' }}
           SSE_FIXTURE: ${{ matrix.part.server && format('{0}/server', runner.temp) }}
-        run: bash "$CONFIGS/stryker.sh" run "$RUNNER_TEMP/kept" 19800
+          UNTIL: ${{ steps.kept.outputs.until }}
+        run: bash "$CONFIGS/stryker.sh" run "$RUNNER_TEMP/kept" "$UNTIL"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.kept.outputs.go
+        if: ${{ !cancelled() && steps.run.outputs.saved }}
         with:
-          name: ${{ steps.kept.outputs.name }}
+          name: ${{ steps.kept.outputs.go }}
           path: ${{ runner.temp }}/kept
           if-no-files-found: error
+          overwrite: true
           retention-days: 90
 
+  # One issue and one badge for all web packages, beside those for Go code.
   stryker-score:
     needs: [days, stryker]
-    if: ${{ !cancelled() && needs.stryker.outputs.ran }}
+    if: ${{ !cancelled() && needs.stryker.outputs.saved }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency: score
@@ -337,30 +335,25 @@ jobs:
       contents: write
       issues: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - id: citool
         uses: $/actions/citool
       - env:
+          BADGE: mutation-ts.json
           CONFIGS: ${{ steps.citool.outputs.configs }}
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-          MARK: '`// Stryker disable next-line <kind>: <reason>` above its line'
+          MARK: '`// Stryker disable next-line <kind>` above its line'
           PARTS: ${{ needs.days.outputs.stryker }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: Changes that no test of the web pages notices
         run: |
           mkdir "$RUNNER_TEMP/found"
-          n=0
           while read -r dir; do
-            n=$((n + 1))
-            bash "$CONFIGS/stryker.sh" fetch "$dir" "$RUNNER_TEMP/kept-$n"
-            [ ! -f "$RUNNER_TEMP/kept-$n/kept.json" ] || bash "$CONFIGS/stryker.sh" report "$dir" "$RUNNER_TEMP/kept-$n" >"$RUNNER_TEMP/found/$n.json"
+            kept=$(mktemp -d)
+            bash "$CONFIGS/stryker.sh" fetch "$dir" "$kept"
+            [ -f "$kept/kept.json" ] || { echo "::notice::$dir has no results yet, and the issue is about all of them"; exit 0; }
+            bash "$CONFIGS/stryker.sh" report "$dir" "$kept" >"$(mktemp "$RUNNER_TEMP/found/XXXXXX.json")"
           done < <(jq -r '.[].dir' <<<"$PARTS")
-          # Go code in the same repository has an issue and a badge of its own.
-          if git ls-files '*_test.go' | grep -qv testdata; then
-            export TITLE='Changes that no test of the web pages notices' BADGE=mutation-web.json
-          fi
           bash "$CONFIGS/mutants.sh" "$RUNNER_TEMP/found"
 
   # A publication runs after the merge, when nobody watches any more. The newest one of

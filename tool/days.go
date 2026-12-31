@@ -64,20 +64,28 @@ func days(r *repo, repository string, run int64, out io.Writer) error {
 	return err
 }
 
-var strykerSettings = regexp.MustCompile(`(^|/)stryker\.config\.[a-z]+$`)
+var (
+	strykerSettings = regexp.MustCompile(`(^|/)stryker\.config\.[a-z]+$`)
+	without         = regexp.MustCompile(`"weekly": *false`)
+)
 
-// stryker names the first job of each web package with settings for Stryker.
+// stryker names the first job of each web package with settings for Stryker. One with a
+// stryker.weekly.json that says {"weekly": false} does without.
 func (r *repo) stryker() ([]leg, error) {
 	packages := []leg{}
 	for _, f := range r.files {
-		if !strykerSettings.MatchString(f) || sample.MatchString(f) {
+		dir := path.Dir(f)
+		if !strykerSettings.MatchString(f) || sample.MatchString(f) || slices.ContainsFunc(packages, func(l leg) bool { return l.Dir == dir }) {
 			continue
 		}
-		p, err := r.webPackage(path.Dir(f))
+		if b, err := r.read(path.Join(dir, "stryker.weekly.json")); err == nil && without.Match(b) {
+			continue
+		}
+		p, err := r.webPackage(dir)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", f, err)
 		}
-		legs := p.legs(path.Dir(f))
+		legs := p.legs(dir)
 		if len(legs) == 0 {
 			return nil, fmt.Errorf("%s has no package.json with scripts beside it", f)
 		}
