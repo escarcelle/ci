@@ -19,7 +19,7 @@ on:
         type: string
         default: ""
       rebuild:
-        description: Make a new image although no file changed.
+        description: Make a new image or npm package although no file changed.
         type: boolean
         default: false
 

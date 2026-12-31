@@ -27,6 +27,7 @@ func TestAPackageGoesOutWithTheModuleAroundIt(t *testing.T) {
 	h.want(npm(`["core/v1.0.0-dev.1","sse/v1.0.0-dev.1"]`, "sse/web", "@o/sse", "1.0.0-dev.1"), "number", dev)
 	h.git("tag", "sse/v1.0.0-dev.1")
 	h.git("tag", "core/v1.0.0-dev.1")
+	h.want(npm(`["sse/v1.0.0-dev.2"]`, "sse/web", "@o/sse", "1.0.0-dev.2"), "number", "-rebuild", dev)
 	h.want(npm("[]", "sse/web", "@o/sse", "1.0.0-dev.1"), "number", dev) // started again
 
 	for file, comes := range map[string]bool{
@@ -53,6 +54,7 @@ func TestAPackageThatStandsAloneHasNumbersOfItsOwn(t *testing.T) {
 	h.want(npm(`["v1.0.0-dev.1","pages/v1.0.0-dev.1"]`, ".", "@o/r", "1.0.0-dev.1", "pages", "@o/pages", "1.0.0-dev.1"), "number", dev)
 	h.git("tag", "v1.0.0-dev.1")
 	h.git("tag", "pages/v1.0.0-dev.1")
+	h.want(npm(`["v1.0.0-dev.2","pages/v1.0.0-dev.2"]`, ".", "@o/r", "1.0.0-dev.2", "pages", "@o/pages", "1.0.0-dev.2"), "number", "-rebuild", dev)
 	h.commit("pages/a.ts", "2")
 	h.want(npm(`["pages/v1.0.0-dev.2"]`, "pages", "@o/pages", "1.0.0-dev.2"), "number", dev)
 	h.git("checkout", "-q", "v1.0.0-dev.1")

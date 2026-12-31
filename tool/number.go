@@ -65,7 +65,7 @@ func next(r *repo, start string, rebuild bool) (versions, error) {
 		if p.Dir == "." {
 			first = start
 		}
-		t, made, err := r.testVersion(p, first, rebuild && p.Image)
+		t, made, err := r.testVersion(p, first, rebuild && (p.Image || len(r.sends(p, tag{}, "")) > 0))
 		if err != nil {
 			return v, err
 		}

@@ -10,10 +10,10 @@ Every pull request runs only the parts it touches. A change to a workflow, and t
 
 | Part | Checks |
 | --- | --- |
-| Every repository | actionlint, zizmor, gitleaks over each commit of a request, and our own rules: the form of the `NOTICE`, a copy of it and of the `LICENSE` in the folder of each package that is published by itself, no file of wiregen that no module makes, and, in what a request adds under `docs/`, no heading such as "Upgrading to v2.0.0" and no version that is not out |
+| Every repository | actionlint, zizmor, gitleaks over each commit of a request, and our own rules: the form of the `NOTICE`, a copy of it and of the `LICENSE` in the folder of each package that is published by itself, the name and the `repository` npm wants in a `package.json`, no file of wiregen that no module makes, and, in what a request adds under `docs/`, no heading such as "Upgrading to v2.0.0" and no version that is not out |
 | Each Go module | `go mod tidy`, no circle through another repository of ours, tests with the race detector, SQLite with the libc it was translated for, golangci-lint, govulncheck, files made by a generator that uses wiregen, and the licences of what it uses. What others can call in its newest stable version has to stay as it is, except in a new main version or by a line in `api-accept.txt` beside the `go.mod`. In a repository that is not under the GPL itself, one like the GPL stops the request. An exception is its name, such as `LGPL-3.0-only`, in a file `.trivyignore` of the module, below a comment that says why |
 | A Go module in its other builds | tests and golangci-lint once more without the web page, where the build tag `noui` changes its files, and with the tags in a file `.go-test-tags` beside the `go.mod`, such as `integration`. A program for other systems names them in `.go-os`, such as `darwin,windows`, is tested on macOS and Windows too, and uses no other module of ours there, because those are made for Linux. If its tests read files of another module of the repository, it names that folder in `.go-test-reads` and is checked with it |
-| Each web package, a folder whose `package.json` has scripts | its own scripts `typecheck`, `lint` and `test`, with every `typecheck:…` and `lint:…` beside them, licences as for Go, and known holes in what it ships (npm audit), which only the night fails for |
+| Each web package, a folder whose `package.json` has scripts | its own scripts `typecheck`, `lint` and `test`, with every `typecheck:…` and `lint:…` beside them, licences as for Go, and known holes in what it ships (npm audit), which only the night fails for. If it is published, it is packed as npm would do it, and every file its `package.json` offers has to be in it |
 | Shell scripts | shellcheck, shfmt, and `tests/shell/run.sh` where there is one |
 | `renovate.json`, also in `.github/` | Renovate's own check of its settings |
 | Python scripts, with every change | ruff with its usual rules, or those of a `ruff.toml` in the repository |
@@ -64,13 +64,35 @@ GitHub's merge queue runs the same once more on the newest state of `dev` before
 
 | A push of | Publishes |
 | --- | --- |
-| `dev` | a test version of every part that changed, such as `v1.3.0-dev.4`. An image is also `:dev` |
-| the tag `v1.2.0` | the stable version. The image that ran as the test version gets the names `:v1.2.0`, `:v1.2`, `:v1` and `:latest`. It is not built again |
+| `dev` | a test version of every part that changed, such as `v1.3.0-dev.4`. An image is also `:dev`, an npm package `@dev` |
+| the tag `v1.2.0` | the stable version. The image that ran as the test version gets the names `:v1.2.0`, `:v1.2`, `:v1` and `:latest`. It is not built again. An npm package is `@latest` |
 | `release/1.2` | the next patch, such as `v1.2.1`, when only dependencies changed. Any other change waits for a tag |
 
 The branch `main` points to the newest stable version of the repository, so that links and saved scripts find it. Nobody works on it. A repository whose versions are all those of folders has no `main`.
 
-The release page of a stable version begins with the text of `notes.md`. It lists every Go module and Linux package whose version changed, with the old and the new one, and for an image the serious known holes of the version before that it closes, as found on amd64. The merged requests follow, without those of the kinds `chore`, `ci`, `docs`, `style` and `test`, unless a `!` marks one as a break. It also holds the repository's dashboards, alert rules and API document, each with a `.sha256` file beside it, the programs it offers, and for an image the list of all its parts on amd64, `sbom.spdx.json`. For an image, `attestation.jsonl` is GitHub's proof where the image and these files come from.
+The release page of a stable version begins with the text of `notes.md`. It lists every Go module and Linux package whose version changed, with the old and the new one, and for an image the serious known holes of the version before that it closes, as found on amd64. The merged requests follow, without those of the kinds `chore`, `ci`, `docs`, `style` and `test`, unless a `!` marks one as a break. It also holds the repository's dashboards, alert rules and API document, each with a `.sha256` file beside it, the programs it offers, and for an image the list of all its parts on amd64, `sbom.spdx.json`. For an image, `attestation.jsonl` is GitHub's proof where the image and these files come from. For an npm package the page holds the file npm has, with the same proof.
+
+### npm packages
+
+Every folder whose `package.json` has a name and does not say `"private": true` is an npm package that is published. If it lies in a Go module or beside a `Dockerfile`, it gets the number of that part. Otherwise it has numbers of its own, `folder/v1.0.0-dev.1`.
+
+- The version in `package.json` does not count, leave it at `0.0.0`. The number and the commit (`gitHead`) are written into the package after it was packed.
+- `"repository"` has to be `{"type": "git", "url": "git+https://github.com/escarcelle/<repository>.git", "directory": "<folder>"}`, because npm compares it with the repository that publishes.
+- The package's own `prepack` runs, in a job that cannot publish anything.
+- Nobody has a key: npm asks GitHub which workflow of which repository this is ([trusted publishing](https://docs.npmjs.com/trusted-publishers)), and shows it on the page of each version.
+
+### The first version of an npm package
+
+npm lets a workflow publish only a package that exists. Until then its part of the run is left out with a warning. An owner of the organisation makes it once, signed in at npm with the second factor:
+
+```sh
+mkdir first && cd first
+echo '{"name": "@escarcelle/<package>", "version": "0.0.0", "repository": "git+https://github.com/escarcelle/<repository>.git"}' >package.json
+npm publish --access public
+npm trust github @escarcelle/<package> --repo escarcelle/<repository> --file release.yaml --allow-publish
+```
+
+The empty `0.0.0` stays `@latest` until the first stable version, so nobody gets a test version without asking for `@dev`. The entry of the last line ends by itself when it is not used within two days, so start `release.yaml` right after it, by hand and with `rebuild`.
 
 ### Programs to download
 
@@ -101,7 +123,7 @@ The branch `badges` of a repository holds what its README can show with [shields
 - Before the first stable version: `v1.0.0-dev.1`, `-dev.2` and so on. After the stable `v1.2.0`: `v1.3.0-dev.1` and so on.
 - A new main version of a Go module begins when its module path ends in `/v2`. For an image, start `release.yaml` by hand with `start`.
 - A Go module in a folder of its own has numbers of its own, `folder/v1.0.0-dev.1`, and its own branch, `release/folder/1.0`.
-- A change to tests, workflows or Markdown files alone makes no new version, except to a text that a program carries inside itself (`//go:embed`). A repository with neither a Go module nor an image, such as this one, is numbered as a whole, workflows included.
+- A change to tests, workflows or Markdown files alone makes no new version, except to a text that a program carries inside itself (`//go:embed`). A repository with neither a Go module nor an image nor a package at the top, such as this one, is numbered as a whole, workflows included.
 
 ### Make a stable version
 
