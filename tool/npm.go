@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"reflect"
 	"slices"
@@ -159,7 +160,7 @@ func onNpm(name, version string) (bool, error) {
 		address += "/" + version
 	}
 	var last error
-	for try := range 5 {
+	for try := range 3 {
 		time.Sleep(time.Duration(try) * pause)
 		resp, err := c.Get(address) //nolint:noctx // one request with a timeout
 		if err != nil {
@@ -178,25 +179,38 @@ func onNpm(name, version string) (bool, error) {
 	return false, last
 }
 
-// owed reports whether npm lacks a package of p's newest version: the run that made the
-// number broke off and a newer commit came, or the package was made there only later.
-func (r *repo) owed(p part) (bool, error) {
+// owed reports whether npm lacks a package of p's newest test version: the run that made
+// the number broke off and a newer commit came, or the package was made there only later.
+// It is made up for once. When npm refuses that number too, somebody has to look, and
+// again asks for one more.
+func (r *repo) owed(p part, again bool) (bool, error) {
 	last, ok := newest(r.tags, p.prefix(), nil)
-	if !ok {
+	if !ok || last.dev == 0 {
 		return false, nil
 	}
-	for _, s := range r.sends(p, last, "") {
-		if there, err := onNpm(s.Name, s.Version); there || err != nil {
-			if err != nil {
-				return false, err
-			}
-			continue
-		}
-		if known, err := onNpm(s.Name, ""); known || err != nil {
-			return known, err
+	before, ok := newest(r.tags, p.prefix(), func(t tag) bool { return compare(t, last) < 0 })
+	if ok && !again {
+		if files, err := r.shipped(p, before); err != nil || len(files) == 0 {
+			return false, err
 		}
 	}
-	return false, nil
+	return slices.ContainsFunc(r.sends(p, last, ""), lacking), nil
+}
+
+// lacking reports whether npm knows a package and not this version of it. No answer is no
+// reason to hold up what has nothing to do with npm: the next run asks again.
+func lacking(s sent) bool {
+	there, err := onNpm(s.Name, s.Version)
+	if err == nil && !there {
+		there, err = onNpm(s.Name, "")
+		if err == nil {
+			return there
+		}
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "::warning::Whether npm has %s %s is not known: %v\n", s.Name, s.Version, err)
+	}
+	return false
 }
 
 // known refuses a stable version of p while npm lacks one of its packages, since only an

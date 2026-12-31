@@ -16,6 +16,7 @@ ask() { # ask <address>: prints the status, the answer lies in $work/answer
   curl -sS --retry 7 --retry-max-time 150 --retry-all-errors -o "$work/answer" -w '%{http_code}' "$registry/$1"
 }
 
+sent=()
 while IFS=$'\t' read -r dir name version tag; do
   address=${name/\//%2f}
   file=$(tr / - <<<"${name#@}")-$version.tgz
@@ -72,11 +73,18 @@ while IFS=$'\t' read -r dir name version tag; do
   mv "$work/numbered" "$work/in/package/package.json"
   tar -C "$work/in" --sort=name --owner=0 --group=0 --numeric-owner --mtime=1985-10-26T08:15Z -czf "$file" package
   npm publish "./$file" --registry "$registry" --access public --tag "$tag" --ignore-scripts </dev/null
-  # npm looks through a new version before it shows it. Until then the next run, which waits
-  # for this one, would take it for missing.
-  for _ in {1..30}; do
-    [ "$(ask "$address/$version")" != 200 ] || continue 2
-    sleep "${PAUSE:-20}"
-  done
-  echo "::warning title=Not seen on npm yet::$name $version was sent, and npm does not show it after ten minutes"
+  sent+=("$address/$version")
 done < <(jq -r '.[] | [.dir, .name, .version, .tag] | @tsv' <<<"$PACKAGES")
+
+# npm looks through a new version before it shows it. Until then the next run, which waits
+# for this one, would take it for missing.
+end=$((SECONDS + ${PATIENCE:-600}))
+for address in "${sent[@]}"; do
+  until [ "$(curl -s --max-time 20 -o /dev/null -w '%{http_code}' "$registry/$address")" = 200 ]; do
+    [ "$SECONDS" -lt "$end" ] || {
+      echo "::warning title=Not seen on npm yet::npm took ${sent[*]} and does not show all of it yet"
+      exit 0
+    }
+    sleep 10
+  done
+done
