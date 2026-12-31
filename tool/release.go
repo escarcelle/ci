@@ -153,7 +153,7 @@ func (r *repo) noTestParts(p part) error {
 
 // context is a name in docker-bake.hcl for another image of the same commit. It says ":dev",
 // but no test version comes in under it.
-var context = regexp.MustCompile(`"([^"]+)"\s*=\s*"target:`)
+var context = regexp.MustCompile(`"(ghcr\.io/[^"]+)"\s*=\s*"target:`)
 
 // dependencies is what f says, without such names.
 func (r *repo) dependencies(f string) ([]byte, error) {

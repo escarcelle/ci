@@ -239,7 +239,7 @@ func TestReleaseTakesImagesThatBuildOnEachOther(t *testing.T) {
 	const own = "ghcr.io/escarcelle/trial-base:dev"
 	files := []string{
 		"go.mod", root, "Dockerfile", "1", "images/base/Dockerfile", "FROM alpine\n", "images/build/Dockerfile", "FROM " + own + "\n",
-		"docker-bake.hcl", "contexts = { \"" + own + "\" = \"target:base\" }\n",
+		"docker-bake.hcl", "contexts = { \"" + own + "\" = \"target:base\", \"dev\" = \"target:base\" }\n",
 	}
 	s := newShelf(t)
 	s.commit(files...)
