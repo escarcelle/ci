@@ -47,6 +47,16 @@ func TestPlanRunsAPackageAtTheTopWithEveryChange(t *testing.T) {
 	h.want(jobs(job("static-src", "lts/*", "", true, "", "", "")), "plan", "-base", base)
 }
 
+func TestPlanLeavesAPackageThatIsOnlyPackedToTheOneAtTheTop(t *testing.T) {
+	h := newHistory(t)
+	h.commit("pages/package.json", `{"scripts": {"prepack": "tsc", "prepare": "tsc"}}`)
+	h.refused("none at the top", "plan")
+	h.commit("package.json", "{"+scripts+"}", "package-lock.json", "{}")
+	h.want(jobs(job(".", "lts/*", "", true, "", "", "")), "plan")
+	h.commit("pages/package.json", `{"scripts": {"prepack": "tsc", "test": "vitest --run"}}`)
+	h.refused("one with tests", "plan")
+}
+
 func TestPlanRefusesAWebPackageThatLacksAWord(t *testing.T) {
 	without := func(s string) string { return "{" + strings.Replace(scripts, s, "", 1) + "}" }
 	for name, files := range map[string][]string{

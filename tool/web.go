@@ -75,6 +75,10 @@ func (r *repo) webPackage(dir string) (webPackage, error) {
 	if err = json.Unmarshal(b, &p); err != nil || len(p.Scripts) == 0 {
 		return p, err
 	}
+	if dir != "." && slices.Contains(r.files, packageJSON) && p.packedOnly() {
+		p.Scripts = nil
+		return p, nil
+	}
 	if !slices.Contains(r.files, path.Join(dir, lockFile)) {
 		return p, errors.New("a package needs its package-lock.json beside it")
 	}
@@ -83,6 +87,17 @@ func (r *repo) webPackage(dir string) (webPackage, error) {
 			return strings.HasSuffix(f, suffix) && !sample.MatchString(f) && (dir == "." || strings.HasPrefix(f, dir+"/"))
 		})
 	})
+}
+
+// packedOnly reports whether p has no script but npm's own for packing it. The package at
+// the top of the repository checks such a folder.
+func (p webPackage) packedOnly() bool {
+	for s := range p.Scripts {
+		if s != "prepack" && s != "prepare" {
+			return false
+		}
+	}
+	return true
 }
 
 // complete refuses a package of which a check would be missing without a word.
