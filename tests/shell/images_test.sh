@@ -16,8 +16,8 @@ mkdir "$root/bin"
 cat >"$root/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 case "$*" in
-  'buildx bake --print') cat "$ROOT/bake.json" ;;
-  'buildx bake --load '*) echo "${*:4}" >"$ROOT/built" ;;
+  'buildx bake --file docker-bake.hcl --print') cat "$ROOT/bake.json" ;;
+  'buildx bake --file docker-bake.hcl --load '*) echo "${*:6}" >"$ROOT/built" ;;
   'buildx imagetools inspect '*) f=$ROOT/${4##*/}; if [ -f "$f" ]; then cat "$f"; else echo "${WHY:-$4: not found}" >&2; exit 1; fi ;;
   *) exit 9 ;;
 esac

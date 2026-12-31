@@ -480,7 +480,7 @@ jobs:
 
           git -C "$GITHUB_WORKSPACE" archive "origin/$branch" | tar -xf - -C "$RUNNER_TEMP/source"
           if [ -z "$AT" ]; then docker build -q --pull --no-cache -t candidate "$RUNNER_TEMP/source"
-          else (cd "$RUNNER_TEMP/source" && docker buildx bake --load --pull --no-cache --set "${AT#-}.tags=candidate" "${AT#-}"); fi
+          else (cd "$RUNNER_TEMP/source" && docker buildx bake --file docker-bake.hcl --load --pull --no-cache --set "${AT#-}.tags=candidate" "${AT#-}"); fi
           holes candidate >holes-then
           echo 'holes that stay:'; LC_ALL=C comm -12 holes-now holes-then | tee stay
           echo 'holes that go away with a new build:'; LC_ALL=C comm -23 holes-now holes-then | tee why

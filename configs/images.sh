@@ -10,10 +10,14 @@ set -euo pipefail
 repository=${GITHUB_REPOSITORY#*/} image=ghcr.io/$GITHUB_REPOSITORY
 
 [ -f docker-bake.hcl ] || {
-  printf 'names=[]\nfirst=[]\nsecond=[]\nthird=[]\n'; exit 0
+  printf 'names=[]\nfirst=[]\nsecond=[]\nthird=[]\n'
+  exit 0
 }
-all=$(docker buildx bake --print 2>/dev/null) || {
-  docker buildx bake --print; exit 1
+# Named, because bake reads a compose.yaml beside it too.
+bake() { docker buildx bake --file docker-bake.hcl "$@"; }
+all=$(bake --print 2>/dev/null) || {
+  bake --print
+  exit 1
 }
 differ=$(LC_ALL=C comm -3 <(find images -mindepth 2 -maxdepth 2 -name Dockerfile -printf '%h\n' | cut -d/ -f2 | LC_ALL=C sort) <(jq -r '.target | keys[]' <<<"$all" | LC_ALL=C sort))
 [ -z "$differ" ] || {
@@ -24,7 +28,7 @@ differ=$(LC_ALL=C comm -3 <(find images -mindepth 2 -maxdepth 2 -name Dockerfile
 case $1 in
   build)
     mapfile -t tags < <(jq -r --arg r "$repository" '.target | keys[] | "--set=\(.).tags=\($r)-\(.):test"' <<<"$all")
-    docker buildx bake --load "${tags[@]}" >&2
+    bake --load "${tags[@]}" >&2
     jq -r --arg r "$repository" '"built=\([.target | keys[] | "\($r)-\(.):test"] | join(" "))"' <<<"$all"
     ;;
   plan)
