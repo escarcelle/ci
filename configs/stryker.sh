@@ -28,18 +28,20 @@ due() {
   jq -e --argjson now "$(date +%s)" '(.done | not) or $now - .began > 27 * 86400' "$1/state.json" >/dev/null
 }
 
-# state.json: whether the round is through, when it began, the nights it took so far, whether
-# the round before was through in one, the commit of the results, and whether the score is
-# below the one the package asks for.
+# state.json: whether the round is through, when it began, the nights it took so far, when the
+# package last started anew and whether it was through in one night then, the commit of the
+# results, and whether the score is below the one the package asks for.
 run() {
-  local kept=$1 state stryker clock started code=0 through=false
+  local kept=$1 state now stryker clock started code=0 through=false
+  now=$(date +%s)
   mkdir -p "$kept"
-  state=$(cat "$kept/state.json" 2>/dev/null) || state='{"done": true, "short": true}'
+  state=$(cat "$kept/state.json" 2>/dev/null) || state='{"done": true, "short": true, "anew": 0}'
   if [ "$(jq .done <<<"$state")" = true ]; then
     # What is through in one night starts anew each month, and notices what another package
-    # broke. Anything else tries only what changed since.
-    [ "$(jq .short <<<"$state")" = false ] || rm -f "$kept/kept.json"
-    state=$(jq -c --argjson now "$(date +%s)" '{done: false, began: $now, nights: 0, short}' <<<"$state")
+    # broke. Anything else tries only what changed since, and starts anew after half a year.
+    state=$(jq -c --argjson now "$now" 'if .short or $now - .anew > 182 * 86400 then {short: true, anew: $now} else {short, anew} end
+      | {done: false, began: $now, nights: 0} + .' <<<"$state")
+    [ "$(jq .anew <<<"$state")" != "$now" ] || rm -f "$kept/kept.json"
   fi
   rm -rf reports/mutation
   started=$(mktemp)
@@ -52,7 +54,7 @@ run() {
   stryker=$!
   # Not timeout(1): with -s INT and -k the one of Ubuntu 26.04 kills at once. The interrupt
   # goes to Stryker alone, which saves what it has and ends its helpers.
-  (sleep $(($2 - $(date +%s))) && kill -INT "$stryker" && sleep 300 && kill -KILL -- "-$stryker") 2>/dev/null &
+  (sleep $(($2 - now)) && kill -INT "$stryker" && sleep 300 && kill -KILL -- "-$stryker") 2>/dev/null &
   clock=$!
   set +m
   wait "$stryker" || code=$?

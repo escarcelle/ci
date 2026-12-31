@@ -78,8 +78,9 @@ is 'also when a change of the code took answers away' "$(CHANGES=60 VOID=2 night
 is 'until it is through' "$(CHANGES=6 night 60)" '0 3 true false false 6 saved=true'
 later
 is 'a large one keeps its answers' "$(CHANGES=7 night 60 && grep began "$root/started")" $'0 1 true false false 7 saved=true\nbegan at 6'
+is 'but starts anew after half a year' "$(jq -c '.anew -= 183 * 86400' "$kept/state.json" >"$root/s" && mv "$root/s" "$kept/state.json" && CHANGES=2 night 60 && grep began "$root/started")" $'0 1 true true false 2 saved=true\nbegan at 0'
 jq -c '.done = false | .nights = 39' "$kept/state.json" >"$root/s" && mv "$root/s" "$kept/state.json"
-is 'one that comes to no end is red, and goes on' "$(CHANGES=99 night 1 | sed 's/ [0-9]* saved/ N saved/')" '1 40 false false false N saved=true'
+is 'one that comes to no end is red, and goes on' "$(CHANGES=99 night 1 | sed 's/ [0-9]* saved/ N saved/')" '1 40 false true false N saved=true'
 
 cat >"$root/artifacts" <<'JSON'
 {"artifacts": [
