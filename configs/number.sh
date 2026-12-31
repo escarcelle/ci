@@ -7,7 +7,7 @@ image=$1 tested=$2
 export VERSION=$3
 
 inspect() { docker buildx imagetools inspect "$image@$1" --format '{{json .Image}}'; }
-layers() { jq -ceS 'map_values(.rootfs.diff_ids | if length > 0 then . else error("no layers") end)'; }
+rest() { jq -ceS 'map_values([.config, .rootfs.diff_ids] | if .[1] | length > 0 then del(.[0].Env, .[0].Labels) else error("no layers") end)'; }
 before=$(inspect "$tested")
 
 # A Dockerfile says the licence itself when the image holds more than the repository's own.
@@ -25,10 +25,10 @@ printf 'FROM %s\nENV BUILD_VERSION=%s\n' "$image@$tested" "$VERSION" \
     "${labels[@]}" --tag "$image:numbered" --push - >&2
 digest=$(jq -er '."containerimage.digest"' "$result")
 
-was=$(layers <<<"$before")
-now=$(inspect "$digest" | layers)
+was=$(rest <<<"$before")
+now=$(inspect "$digest" | rest)
 if [ "$was" != "$now" ]; then
-  echo "::error::$image@$digest has other layers than $tested, which was tested" >&2
+  echo "::error::$image@$digest differs in more than its version from $tested, which was tested" >&2
   exit 1
 fi
 echo "$digest"

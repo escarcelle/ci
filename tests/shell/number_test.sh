@@ -63,7 +63,11 @@ is 'the Dockerfile may say the licence' "$(number >/dev/null && license)" 'MIT A
 
 image b >"$root/final.json"
 is 'another layer is refused' "$(number)" 'code 1'
-is 'and it says why' "$(grep -c 'other layers than sha256:tested' "$root/err")" 1
+is 'and it says why' "$(grep -c 'more than its version from sha256:tested' "$root/err")" 1
+image a | jq 'map_values(.config.User = "root")' >"$root/final.json"
+is 'another user is refused' "$(number)" 'code 1'
+image a | jq 'map_values(.config.Env = ["BUILD_VERSION=v1.2.0"])' >"$root/final.json"
+is 'the version itself is no difference' "$(number | tail -1)" 'code 0'
 image '' >"$root/final.json"
 is 'an image without layers is no answer' "$(number)" 'code 5'
 image a >"$root/final.json"
