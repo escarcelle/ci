@@ -29,6 +29,7 @@ type webPackage struct {
 	Scripts         map[string]string
 	DevDependencies map[string]string
 	Engines         struct{ Node string }
+	Private         bool
 	CI              struct {
 		Browsers   []string // which its tests need; Chromium when it uses Playwright and names none
 		Shards     int      // in how many jobs its tests run
@@ -75,7 +76,7 @@ func (r *repo) webPackage(dir string) (webPackage, error) {
 	if err = json.Unmarshal(b, &p); err != nil || len(p.Scripts) == 0 {
 		return p, err
 	}
-	if dir != "." && slices.Contains(r.files, packageJSON) && p.packedOnly() {
+	if dir != "." && p.Private && slices.Contains(r.files, packageJSON) && p.packedOnly() {
 		p.Scripts = nil
 		return p, nil
 	}
@@ -90,7 +91,7 @@ func (r *repo) webPackage(dir string) (webPackage, error) {
 }
 
 // packedOnly reports whether p has no script but npm's own for packing it. The package at
-// the top of the repository checks such a folder.
+// the top checks such a folder. A published one needs a job here, which looks at what it offers.
 func (p webPackage) packedOnly() bool {
 	for s := range p.Scripts {
 		if s != "prepack" && s != "prepare" {

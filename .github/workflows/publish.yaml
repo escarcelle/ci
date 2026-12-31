@@ -128,7 +128,7 @@ jobs:
           PACKAGES: ${{ needs.plan.outputs.packages }}
         run: |
           for dir in $(jq -r '.[].dir' <<<"$PACKAGES"); do
-            (cd "$dir" && { [ ! -f package-lock.json ] || npm ci --ignore-scripts; } && bash "$CONFIGS/pack.sh" "$RUNNER_TEMP/packages/$dir")
+            (cd "$dir" && npm ci --ignore-scripts && bash "$CONFIGS/pack.sh" "$RUNNER_TEMP/packages/$dir")
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

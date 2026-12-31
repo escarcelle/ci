@@ -49,12 +49,14 @@ func TestPlanRunsAPackageAtTheTopWithEveryChange(t *testing.T) {
 
 func TestPlanLeavesAPackageThatIsOnlyPackedToTheOneAtTheTop(t *testing.T) {
 	h := newHistory(t)
-	h.commit("pages/package.json", `{"scripts": {"prepack": "tsc", "prepare": "tsc"}}`)
+	h.commit("pages/package.json", `{"private": true, "scripts": {"prepack": "tsc", "prepare": "tsc"}}`)
 	h.refused("none at the top", "plan")
 	h.commit("package.json", "{"+scripts+"}", "package-lock.json", "{}")
 	h.want(jobs(job(".", "lts/*", "", true, "", "", "")), "plan")
-	h.commit("pages/package.json", `{"scripts": {"prepack": "tsc", "test": "vitest --run"}}`)
+	h.commit("pages/package.json", `{"private": true, "scripts": {"prepack": "tsc", "test": "vitest --run"}}`)
 	h.refused("one with tests", "plan")
+	h.commit("pages/package.json", `{"scripts": {"prepack": "tsc"}}`)
+	h.refused("one that is published", "plan")
 }
 
 func TestPlanRefusesAWebPackageThatLacksAWord(t *testing.T) {
