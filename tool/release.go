@@ -198,7 +198,7 @@ func whole(repository, commit string) error {
 		return err
 	}
 	for id := range strings.FieldsSeq(b) {
-		result, err := gh("api", "repos/"+repository+"/actions/runs/"+id+"/jobs?per_page=100", "--jq", `.jobs[] | select(.name == "ci / validate") | .conclusion`)
+		result, err := gh("api", "--paginate", "repos/"+repository+"/actions/runs/"+id+"/jobs?per_page=100", "--jq", `.jobs[] | select(.name == "ci / validate") | .conclusion`)
 		if err != nil {
 			return err
 		}
@@ -206,7 +206,7 @@ func whole(repository, commit string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("no night looked at %s, and nobody started all checks for it. Do so with its test version: gh workflow run ci.yaml -R %s --ref <version>", commit, repository)
+	return fmt.Errorf("no night looked at %s, and nobody started all checks for it. Do so: gh workflow run ci.yaml -R %s --ref <its test version, or release/X.Y>", commit, repository)
 }
 
 // proven asks GitHub whether our workflow built the test image from commit.
