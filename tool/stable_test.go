@@ -231,6 +231,10 @@ func TestReleaseRefusesBeforeItMakesAnything(t *testing.T) {
 			s.commit("go.mod", root+"\nrequire go.escarcelle.dev/core v1.0.0-dev.3\n")
 			s.git("tag", "v1.0.0-dev.2")
 		},
+		"a test part from before the move": func(s shelf) {
+			s.commit("go.mod", root+"\nrequire github.com/cplieger/go/core v1.0.0-dev.12\n")
+			s.git("tag", "v1.0.0-dev.2")
+		},
 		"a page for others":    func(s shelf) { s.commit("go.mod", "module example.org/lib\n"); s.git("tag", "v1.0.0-dev.2") },
 		"one red check of two": func(s shelf) { s.t.Setenv("CHECKS", "success\nfailure") },
 		"no test version here": func(s shelf) { s.commit("a.go", "2") },

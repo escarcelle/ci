@@ -131,7 +131,7 @@ func (r *repo) absent(t tag) error {
 	return err
 }
 
-var testPart = regexp.MustCompile(`(go\.escarcelle\.dev/|@escarcelle/|ghcr\.io/escarcelle/).*(-dev\.|:dev\b)`)
+var testPart = regexp.MustCompile(`(go\.escarcelle\.dev/|github\.com/cplieger/|@(escarcelle|cplieger)/|ghcr\.io/(escarcelle|cplieger)/).*(-dev\.|:dev\b)`)
 
 // noTestParts refuses a stable version that is made with a test version of ours.
 func (r *repo) noTestParts(p part) error {

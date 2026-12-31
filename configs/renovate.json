@@ -16,7 +16,7 @@
     "constraintsFiltering": "none"
   },
   "lockFileMaintenance": { "enabled": true, "schedule": ["* 0-5 * * 1"] },
-  "npmrc": "min-release-age=3\nmin-release-age-exclude[]=@escarcelle/*",
+  "npmrc": "min-release-age=3\nmin-release-age-exclude[]=@escarcelle/*\nmin-release-age-exclude[]=@cplieger/*",
   "toolSettings": { "minimumReleaseAgeExcludeSecurityUpdates": true },
   "ignorePaths": ["**/node_modules/**", "**/bower_components/**", "**/vendor/**", "**/examples/**", "**/__tests__/**", "**/test/**", "**/tests/**", "**/__fixtures__/**", "**/fixtures/**", "**/testdata/**"],
   "prConcurrentLimit": 0,
@@ -114,8 +114,8 @@
       "constraintsFiltering": "strict"
     },
     {
-      "description": "Our own parts follow the test versions, all of them in one pull request each night, without a wait.",
-      "matchPackageNames": ["go.escarcelle.dev/**", "@escarcelle/**", "ghcr.io/escarcelle/**"],
+      "description": "Our own parts follow the test versions, all of them in one pull request each night, without a wait. Some still have the name they had under cplieger.",
+      "matchPackageNames": ["go.escarcelle.dev/**", "@escarcelle/**", "ghcr.io/escarcelle/**", "github.com/cplieger/**", "@cplieger/**", "ghcr.io/cplieger/**"],
       "groupName": "our own parts",
       "schedule": ["* 0-5 * * *"],
       "minimumReleaseAge": null,
@@ -123,8 +123,17 @@
       "respectLatest": false
     },
     {
+      "description": "What an app and its page say to each other, and the sign-in, change in ways that a test does not see. Each comes alone and waits for somebody who reads it.",
+      "matchPackageNames": [
+        "go.escarcelle.dev/web", "@escarcelle/web", "go.escarcelle.dev/wiregen/**", "go.escarcelle.dev/access", "go.escarcelle.dev/access/**", "@escarcelle/access",
+        "github.com/cplieger/go/httpwire", "@cplieger/httpwire", "github.com/cplieger/go/wiregen/**", "github.com/cplieger/access", "github.com/cplieger/access/**", "@cplieger/access"
+      ],
+      "groupName": null,
+      "automerge": false
+    },
+    {
       "description": "Renovate reads the tags of GitHub and of images loosely, and there every test version of 1.0.0 is the same.",
-      "matchPackageNames": ["escarcelle/ci", "ghcr.io/escarcelle/**"],
+      "matchPackageNames": ["escarcelle/ci", "ghcr.io/escarcelle/**", "ghcr.io/cplieger/**"],
       "versioning": "semver"
     },
     {
