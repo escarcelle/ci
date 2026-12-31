@@ -63,6 +63,16 @@ The texts are then in `/out/usr/share/licenses`. For a Go program, `sh /ci/colle
 
 GitHub's merge queue runs the same once more on the newest state of `dev` before it merges. Who pushes to a request after auto-merge was switched on turns it red, because GitHub would merge what nobody has read. An update that Renovate opened stays green while only Renovate pushes.
 
+## What every night looks at
+
+Each night runs the full check again and looks at what is published. What it finds becomes an issue that closes by itself.
+
+- **The image**, `:dev` and `:latest`, for amd64 and arm64: a new version comes out when a new build closes a serious hole, or after seven days when a package in it has changed. A serious hole that a new build does not close is an issue. All of them stand in the tab "Security" of the repository too.
+- **The publications** and the timed workflows a repository has of its own: the newest run of each has to have ended well.
+- **On one day of the week** the fuzz tests and passwords in old commits, **on one day of the month** broken links and the mutation tests.
+
+This repository looks at all others from outside: whether their nights run at all, and whether their images can be fetched without a sign-in.
+
 ## What is published
 
 | A push of | Publishes |
