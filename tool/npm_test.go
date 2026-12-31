@@ -135,9 +135,24 @@ func TestAVersionThatNpmLacksIsMadeUpFor(t *testing.T) {
 			h.want(c.want, "number", dev)
 		})
 	}
-	npmHas(t, http.StatusBadGateway)
 	h.t = t
-	h.refused("an npm that does not answer", "number", dev)
+	npmHas(t, http.StatusBadGateway)
+	h.want(numbers("[]", ""), "number", dev) // what has nothing to do with npm goes on
+
+	// Once is enough, unless somebody asks.
+	npmHas(t, http.StatusNotFound, "@o/sse")
+	h.git("tag", "sse/v1.0.0-dev.2")
+	h.commit("README.md", "1")
+	h.want(numbers("[]", ""), "number", dev)
+	h.want(npm(`["sse/v1.0.0-dev.3"]`, "sse/web", "@o/sse", "1.0.0-dev.3"), "number", "-rebuild", dev)
+	h.commit("sse/a.go", "package a\n")
+	h.git("tag", "sse/v1.0.0-dev.3")
+	h.commit("README.md", "2")
+	h.want(npm(`["sse/v1.0.0-dev.4"]`, "sse/web", "@o/sse", "1.0.0-dev.4"), "number", dev)
+
+	// A stable version is on its way by itself.
+	h.git("tag", "sse/v1.0.0")
+	h.want(numbers("[]", ""), "number", dev)
 }
 
 func TestOnlyWhatReachesSomebodyMakesANumber(t *testing.T) {

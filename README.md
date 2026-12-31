@@ -92,7 +92,7 @@ npm publish --access public
 npm trust github @escarcelle/<package> --repo escarcelle/<repository> --file release.yaml --allow-publish
 ```
 
-The empty `0.0.0` stays `@latest` until the first stable version, so nobody gets a test version without asking for `@dev`. The entry of the last line ends by itself when it is not used within two days, so start `release.yaml` by hand right after it. Any later run notices as well that npm lacks the newest version of a package, and makes the next one.
+The empty `0.0.0` stays `@latest` until the first stable version, so nobody gets a test version without asking for `@dev`. The entry of the last line ends by itself when it is not used within two days, so start `release.yaml` by hand right after it, with `rebuild`. The next merge notices as well that npm lacks the newest version of a package, and makes one more. If npm refuses that one too, look why, and then start it by hand with `rebuild`.
 
 ### Programs to download
 
@@ -144,7 +144,7 @@ git checkout v1.2.0-dev.7
 
 ### If a run broke off
 
-Start it again, its failed jobs or all of them. Whatever is still missing is done, and a version that has an image already keeps it. When a newer version is out by then, start only the failed jobs: all of them would do nothing for the older one. A run that was started by hand with `rebuild` makes the next number instead.
+Start it again, its failed jobs or all of them. Whatever is still missing is done, and a version that has an image already keeps it. When a newer version is out by then, start only the failed jobs: all of them would do nothing for the older one. A run that was started by hand with `rebuild` makes the next number instead. A patch of an npm package that did not reach npm is not made up for by a later run: start its run again before the next merge into that branch.
 
 ### The first image of a repository
 

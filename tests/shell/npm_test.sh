@@ -5,7 +5,7 @@ set -uo pipefail
 configs=$(cd -- "$(dirname -- "$0")/../../configs" && pwd)
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
-export HOME=$root npm_config_update_notifier=false GITHUB_SHA=0123456789abcdef PAUSE=0
+export HOME=$root npm_config_update_notifier=false GITHUB_SHA=0123456789abcdef PATIENCE=0
 failures=0
 is() { # is <label> <what came> <what has to come>
   if [ "$2" = "$3" ]; then printf '  PASS  %s\n' "$1"; else
@@ -63,7 +63,7 @@ send() { # send <answers> [tag]: the rest is in out, code and calls
 send $'@o%2fr/1.0.0-dev.2 404 {}\n@o%2fr 200 {}'
 is 'a new version is sent' "$code $calls" '0 publish ./o-r-1.0.0-dev.2.tgz --registry https://registry.npmjs.org --access public --tag dev --ignore-scripts
 ["@o/r","1.0.0-dev.2","0123456789abcdef"]'
-holds 'npm not showing it is told' "$out" '::warning title=Not seen on npm yet::@o/r 1.0.0-dev.2'
+holds 'npm not showing it is told' "$out" '::warning title=Not seen on npm yet::npm took @o%2fr/1.0.0-dev.2'
 is 'and nothing else in it changes' "$(tar -tzf "$root/sent/o-r-1.0.0-dev.2.tgz" | grep -v '/$' | xargs)" 'package/LICENSE package/NOTICE package/package.json package/src/a.ts package/src/b.ts'
 SHOWS='@o%2fr/1.0.0-dev.2 200 {}' send $'@o%2fr/1.0.0-dev.2 404 {}\n@o%2fr 200 {}'
 case $out in *Warn* | *warning*) is 'one npm shows is done' "$out" '' ;; *) is 'one npm shows is done' "$code" 0 ;; esac

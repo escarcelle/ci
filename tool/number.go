@@ -65,7 +65,7 @@ func next(r *repo, start string, rebuild bool) (versions, error) {
 		if p.Dir == "." {
 			first = start
 		}
-		t, made, err := r.testVersion(p, first, rebuild && p.Image)
+		t, made, err := r.testVersion(p, first, rebuild)
 		if err != nil {
 			return v, err
 		}
@@ -85,7 +85,7 @@ func next(r *repo, start string, rebuild bool) (versions, error) {
 
 // testVersion is the one HEAD brings of p, whether it is made already, and the
 // zero tag when p did not change here.
-func (r *repo) testVersion(p part, start string, anew bool) (t tag, made bool, err error) {
+func (r *repo) testVersion(p part, start string, rebuild bool) (t tag, made bool, err error) {
 	changed, err := r.changed(p)
 	if err != nil {
 		return t, false, err
@@ -96,12 +96,12 @@ func (r *repo) testVersion(p part, start string, anew bool) (t tag, made bool, e
 	}
 	t, made = newest(here, p.prefix(), func(t tag) bool { return t.dev > 0 })
 	if !changed && !made {
-		if changed, err = r.owed(p); err != nil {
+		if changed, err = r.owed(p, rebuild); err != nil {
 			return t, false, err
 		}
 	}
 	begun := made && start == fmt.Sprintf("%d.0.0", t.v[0]) && t.v == [3]int{t.v[0], 0, 0}
-	if changed || anew || start != "" && !begun {
+	if changed || rebuild && p.Image || start != "" && !begun {
 		t, err = nextTag(r.tags, r.taken, p, start)
 		return t, false, err
 	}
