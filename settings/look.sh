@@ -69,7 +69,8 @@ versions() {
   local tag
   git ls-remote --tags --refs "https://github.com/$owner/$repository" >tags
   sed -nE 's#^[0-9a-f]+\trefs/tags/((.*/)?v[0-9]+\.[0-9]+\.[0-9]+)$#\1#p' tags | sed '/^legacy\//d' >stable
-  [ -s stable ] || return 0
+  # Where there is no dev, a version of a library has no page beside the releases of the repository.
+  if [ ! -s stable ] || [ "$(jq -r .default_branch about)" = main ]; then return 0; fi
   get 'releases?per_page=100' --paginate --jq '.[] | "\(.tag_name)\t\(.author.login)"' >releases
   cut -f1 releases >pages
   while read -r tag; do
@@ -80,7 +81,7 @@ versions() {
 by_hand() {
   local tag
   tag=$(sort -V stable | tail -1)
-  if [ -n "$tag" ] && grep -qxF -- "$tag" pages && ! grep -qxF -- "$tag"$'\tgithub-actions[bot]' releases; then
+  if [ -n "$tag" ] && [ -f pages ] && grep -qxF -- "$tag" pages && ! grep -qxF -- "$tag"$'\tgithub-actions[bot]' releases; then
     say "the page of its newest stable version \`$tag\` was not made by the CI, so nobody knows what was checked"
   fi
 }

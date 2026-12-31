@@ -81,7 +81,7 @@ This repository looks at all public ones from outside, with `settings/look.sh`, 
 | the tag `v1.2.0` | the stable version. The image that ran as the test version gets its number and the names `:v1.2.0`, `:v1.2`, `:v1` and `:latest`. It is not built again: every layer stays the same. An npm package is `@latest` |
 | `release/1.2` | the next patch, such as `v1.2.1`, when only dependencies changed. Any other change waits for a tag |
 
-**A repository with no versions, or with releases of its own that carry a date,** works on `main` and has no `dev`. In its `ci.yaml` and `release.yaml`, `main` stands where others have `dev`. It needs `release.yaml` only for a part that gets numbers here, such as a library in a folder. A Go module at the top that is only a program for the repository itself gets none when its path has no point in it (`module animap`).
+**A repository with no versions, or with releases of its own that carry a date,** works on `main` and has no `dev`. In its `ci.yaml` and `release.yaml`, `main` stands where others have `dev`. It needs `release.yaml` only for a part in a folder that gets numbers here, such as a library. The repository itself gets none, and a stable version of the library is a tag without a page, so that nothing takes the place of its own newest release.
 
 In every other repository the branch `main` points to the newest stable version of the repository, so that links and saved scripts find it. Nobody works on it. A repository whose versions are all those of folders has no `main`.
 

@@ -164,10 +164,16 @@ func TestPlanNamesTheOtherSystemsOfAModule(t *testing.T) {
 }
 
 func TestNumberCountsALibraryBesideReleasesThatCarryADate(t *testing.T) {
-	h := newHistory(t)
-	h.commit("go.mod", "module map\n", "cmd/map/main.go", "package main", "read/go.mod", "module example.com/map/read\n", "read/a.go", "package read")
-	h.git("tag", "v2026.12.28")
-	h.want(numbers(`["read/v1.0.0-dev.1"]`, ""), "number", "refs/heads/main")
+	for _, name := range []string{"map", "example.com/map"} {
+		h := newHistory(t)
+		h.commit("go.mod", "module "+name+"\n", "cmd/map/main.go", "package main", "read/go.mod", "module example.com/map/read\n", "read/a.go", "package read")
+		h.refused("main beside a dev", "number", "refs/heads/main")
+		h.git("branch", "-m", "main")
+		h.git("tag", "v2026.12.28")
+		h.want(numbers(`["read/v1.0.0-dev.1"]`, ""), "number", "refs/heads/main")
+		h.git("tag", "v2.0.0")
+		h.refused("a version of the map", "number", "refs/tags/v2.0.0")
+	}
 }
 
 func TestNumberGoesFromFirstTestVersionThroughStableToTheNextMain(t *testing.T) {
