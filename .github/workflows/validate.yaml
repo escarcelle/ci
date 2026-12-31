@@ -106,6 +106,10 @@ jobs:
           # -I, or a file tomllib.py of the request would run here.
           git ls-files -z -- '*.toml' "${samples[@]}" |
             xargs -0 -r python3 -I -c 'import sys, tomllib; [tomllib.load(open(f, "rb")) for f in sys.argv[1:] if not print(f)]'
+      # Its 900 lines move here when the personal ci ends.
+      - name: At most 0.55 lines of comment for each line of code, and none that names a private paper
+        if: ${{ !cancelled() && hashFiles('**/*.go', '**/*.ts', '**/*.js', '**/*.sh', '**/*.py') != '' }}
+        uses: cplieger/ci/actions/comment-audit@32c592902c43a018c518e46dad9a35c6b1f9ef98 # v3.84.18
       - id: gitleaks
         if: ${{ !cancelled() }}
         uses: $/actions/gitleaks
