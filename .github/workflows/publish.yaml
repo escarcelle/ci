@@ -341,21 +341,26 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" --jq .ref
             git tag "$tag" "$GITHUB_SHA"
           done
-      # The one at the top comes last, because it may ask for the others.
+      # First its number for each, then the names that move, so that they move together. The
+      # one at the top comes last, because it may ask for the others.
       - name: Give the images their names
         if: steps.image.outputs.digest != ''
         env:
-          NAMES: ${{ steps.now.outputs.image }} ${{ steps.now.outputs.names }}
+          NAMES: ${{ steps.now.outputs.names }}
+          NUMBER: ${{ steps.now.outputs.image }}
         run: |
           tac "$RUNNER_TEMP/images" >"$RUNNER_TEMP/top-last"
-          while read -r sum image; do
-            args=()
-            for name in $NAMES; do args+=(-t "$image:$name"); done
-            docker buildx imagetools create "${args[@]}" "$image@sha256:$sum"
-            for name in $NAMES; do
-              [ "$(docker buildx imagetools inspect "$image:$name" --format '{{.Manifest.Digest}}')" = "sha256:$sum" ]
-            done
-          done <"$RUNNER_TEMP/top-last"
+          for names in "$NUMBER" "$NAMES"; do
+            [ -n "$names" ] || continue
+            while read -r sum image; do
+              args=()
+              for name in $names; do args+=(-t "$image:$name"); done
+              docker buildx imagetools create "${args[@]}" "$image@sha256:$sum"
+              for name in $names; do
+                [ "$(docker buildx imagetools inspect "$image:$name" --format '{{.Manifest.Digest}}')" = "sha256:$sum" ]
+              done
+            done <"$RUNNER_TEMP/top-last"
+          done
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.now.outputs.packages != '' && steps.now.outputs.packages != '[]'

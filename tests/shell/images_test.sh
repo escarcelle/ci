@@ -18,6 +18,7 @@ cat >"$root/bin/docker" <<'STUB'
 case "$*" in
   'buildx bake --file docker-bake.hcl --print') cat "$ROOT/bake.json" ;;
   'buildx bake --file docker-bake.hcl --load '*) echo "${*:6}" >"$ROOT/built" ;;
+  'run --rm --entrypoint true '*) [ "$5" != "${DEAD:-}" ] ;;
   'buildx imagetools inspect '*) f=$ROOT/${4##*/}; if [ -f "$f" ]; then cat "$f"; else echo "${WHY:-$4: not found}" >&2; exit 1; fi ;;
   *) exit 9 ;;
 esac
@@ -34,7 +35,7 @@ work=$root/work && mkdir "$work" && cd "$work" || exit 1
 images() { bash "$configs/images.sh" "$@" 2>/dev/null; }
 is 'one image needs nothing' "$(images plan | paste -sd' ')" 'names=[] first=[] second=[] third=[]'
 for name in base build browser host; do mkdir -p "images/$name" && touch "images/$name/Dockerfile"; done
-said() { images "$1" | grep -oE 'need a docker-bake|need tests/images-test|differ|More than three'; }
+said() { images "$1" | grep -oE 'need a docker-bake|need tests/images-test|differ|No context|More than three'; }
 is 'images without the file are refused' "$(said plan)" 'need a docker-bake'
 touch docker-bake.hcl
 is 'and images that nothing starts' "$(said build)" 'need tests/images-test'
@@ -57,6 +58,11 @@ is 'a folder that is no target is refused' "$(said plan)" differ
 rm -r images/late && cp "$root/bake.json" "$root/good"
 jq '.target.host.dockerfile = "images/base/Dockerfile"' "$root/good" >"$root/bake.json"
 is 'and a target that builds another folder' "$(said build)" differ
+cp "$root/good" "$root/bake.json"
+is 'and a name that is none of its contexts' "$(echo 'FROM --platform=x ghcr.io/o/r-base:dev@sha256:old AS a' >images/build/Dockerfile && said build)" 'No context'
+echo 'FROM ghcr.io/o/r-base:dev' >images/build/Dockerfile
+is 'but not the right one' "$(images plan | grep -c names)" 1
+is 'and an image that does not start' "$(DEAD=r-host:test images build | grep -o 'image host does not')" 'image host does not'
 jq '.target.host.contexts = {"x": "target:browser"}' "$root/good" >"$root/bake.json"
 is 'four on top of each other are refused at once' "$(said build)" 'More than three'
 

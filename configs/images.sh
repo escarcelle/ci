@@ -2,7 +2,8 @@
 # images.sh build | plan: the images of a repository beside the one at its top. Each is a folder
 # images/<name> with a Dockerfile, and a target of the same name in docker-bake.hcl, which also
 # says what builds on what (contexts, "target:<other>"). Its package is <repository>-<name>.
-#   build  builds all of them at once, loads them as <repository>-<name>:test, and says so in "built"
+#   build  builds all of them at once, loads them as <repository>-<name>:test, starts each with
+#          the program `true`, as the publication will, and says so in "built"
 #   plan   the jobs that publish them, as outputs of a step: names, and the lists first, second
 #          and third. What builds on another image waits for the one of the same run, so that
 #          a machine loads what they share only once.
@@ -29,6 +30,13 @@ all=$(bake --print 2>/dev/null) || {
 }
 differ=$(LC_ALL=C comm -3 <(awk '{ print $1, "images/" $1 "/Dockerfile" }' <<<"$folders") <(jq -r '.target | to_entries[] | "\(.key) \(.value.dockerfile)"' <<<"$all" | LC_ALL=C sort))
 [ -z "$differ" ] || refuse "The folders in images/ and the targets of the default group differ (left: the folder, right: the target): $(paste -sd' ' <<<"$differ")"
+# A name that is not letter for letter one of the contexts would bring an older image without a word.
+loose=$(while read -r name; do
+  sed -nE 's/^FROM +(--[^ ]+ +)*([^ ]+).*/\2/p' "images/$name/Dockerfile" | grep "^$image-" \
+    | grep -vxFf <(jq -r --arg t "$name" '.target[$t].contexts // {} | to_entries[] | select(.value | startswith("target:")).key' <<<"$all") \
+    | sed "s|^|images/$name builds on |"
+done <<<"$folders") || true
+[ -z "$loose" ] || refuse "No context of its target has exactly this name: $(paste -sd, <<<"$loose")"
 rows=$(jq -ce --arg image "$image" --arg run "$GITHUB_RUN_ID" '
   .target as $all
   | def parents($t): [$all[$t].contexts // {} | to_entries[] | select(.value | startswith("target:")) | {name: .key, target: .value[7:]}];
@@ -43,6 +51,9 @@ case $1 in
   build)
     mapfile -t tags < <(jq -r --arg r "$repository" '.[] | "--set=\(.name).tags=\($r)-\(.name):test"' <<<"$rows")
     bake --load "${tags[@]}" >&2
+    for name in $folders; do
+      docker run --rm --entrypoint true "$repository-$name:test" >&2 || refuse "The image $name does not start with the program \`true\`"
+    done
     jq -r --arg r "$repository" '"built=\(map("\($r)-\(.name):test") | join(" "))"' <<<"$rows"
     ;;
   plan)
