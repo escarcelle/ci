@@ -592,7 +592,7 @@ jobs:
             | if .value.result == "success" then empty
               elif .key == "fuzz" and .value.result == "skipped" and $days.outputs.week == "true" then empty # due, and no fuzz tests
               elif .key == "mutants" and .value.result == "skipped" and $days.outputs.links == "true" then empty # due, and no Go
-              elif .value.result != "skipped" or ($days.result != "success" and (.key | IN("fuzz", "history", "links", "mutants", "image"))) then "\($line)\(.value.result) in \(env.RUN)"
+              elif .value.result != "skipped" or ($days.result != "success" and (.key | IN("fuzz", "history", "links", "mutants", "stryker", "image"))) then "\($line)\(.value.result) in \(env.RUN)"
               else $issue[0].body // "" | split("\n")[] | select(startswith($line)) end' <<<"$RESULTS" >"$RUNNER_TEMP/bad"
           if [ ! -s "$RUNNER_TEMP/bad" ]; then
             [ -z "$open" ] || gh issue close "$open" --comment "Good again: $RUN"
