@@ -84,7 +84,7 @@ jobs:
     needs: image
     strategy:
       matrix:
-        runner: [ubuntu-latest, ubuntu-26.04-arm]
+        runner: [ubuntu-26.04, ubuntu-26.04-arm] # the same Docker on both
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     permissions:

@@ -97,7 +97,6 @@ clean() {
   fi
   docker rm -f "$SMOKE_CONTAINER" >/dev/null 2>&1 || true
   smoke_cleanup || true
-  rm -rf "$tmp"
 }
 
 smoke() {
@@ -105,31 +104,39 @@ smoke() {
   # shellcheck disable=SC2329 # clean calls it, or the one of image-smoke.conf
   smoke_cleanup() { :; }
   smoke_verify() { :; }
-  tmp=$(mktemp -d)
-  trap 'exit 143' TERM HUP
-  trap clean EXIT
   SMOKE_CONTAINER=smoke-$$
   # shellcheck disable=SC2034 # for smoke_verify, which may start the image a second time
   IMG=$image
   # shellcheck source=/dev/null
   . "$SMOKE_DIR/image-smoke.conf"
+  # After the file, which may set a trap of its own for the time it is read.
+  trap 'exit 143' TERM HUP
+  trap clean EXIT
   # shellcheck disable=SC2086 # several words, none with a space in it
   docker run -d --name "$SMOKE_CONTAINER" ${SMOKE_RUN_ARGS:-} "$image" >/dev/null
   wait_healthy
-  smoke_verify
-  echo "$SMOKE_APP_NAME: healthy, and smoke_verify is content"
+  # In a shell of its own, so that a trap it sets does not take the place of clean.
+  (smoke_verify)
+  echo "${SMOKE_APP_NAME:-the image}: healthy, and smoke_verify is content"
 }
 
-licences
-version
-tests=0
-if [ -f tests/image-smoke.conf ]; then
-  # In a shell of its own, and in no condition: there a failing line would not end it.
-  (smoke)
-  tests=1
-fi
-if [ -f tests/image-test.sh ]; then
-  bash tests/image-test.sh "$image"
-  tests=1
-fi
-[ "$tests" = 1 ] || fail 'the repository has neither tests/image-smoke.conf nor tests/image-test.sh'
+# Each of them runs, whatever the others say. In a shell of its own, and in no
+# condition: there a failing line would not end it.
+failed=
+try() { # <what it is> <command>...
+  local code
+  set +e
+  (
+    set -e
+    "${@:2}"
+  )
+  code=$?
+  set -e
+  [ "$code" -eq 0 ] || failed="$failed, $1"
+}
+try 'the licence texts' licences
+try 'the version' version
+if [ -f tests/image-smoke.conf ]; then try tests/image-smoke.conf smoke; fi
+if [ -f tests/image-test.sh ]; then try tests/image-test.sh bash tests/image-test.sh "$image"; fi
+[ -f tests/image-smoke.conf ] || [ -f tests/image-test.sh ] || fail 'the repository has neither tests/image-smoke.conf nor tests/image-test.sh'
+[ -z "$failed" ] || fail "this did not pass: ${failed#, }"
