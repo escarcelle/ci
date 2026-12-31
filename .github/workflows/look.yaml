@@ -33,6 +33,7 @@ jobs:
       fuzz: ${{ steps.days.outputs.fuzz }}
       links: ${{ steps.days.outputs.links }}
       mutants: ${{ steps.days.outputs.mutants }}
+      stryker: ${{ steps.days.outputs.stryker }}
       image: ${{ steps.image.outputs.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -244,6 +245,124 @@ jobs:
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: bash "$CONFIGS/mutants.sh" "$RUNNER_TEMP/found"
 
+  # The same for each web package that brings Stryker and its settings along. A package too
+  # large for one night goes on in the next, and tries only what changed when its month comes
+  # again. One that is through in a night starts anew each month.
+  stryker:
+    needs: days
+    if: needs.days.outputs.stryker != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.days.outputs.stryker) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      ran: ${{ steps.kept.outputs.go }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.part.dir }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: citool
+        uses: $/actions/citool
+      - id: kept
+        env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+          DIR: ${{ matrix.part.dir }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          MONTH: ${{ needs.days.outputs.links }}
+        run: |
+          bash "$CONFIGS/stryker.sh" fetch "$DIR" "$RUNNER_TEMP/kept"
+          state=$(cat "$RUNNER_TEMP/kept/state" 2>/dev/null) || state='0 more'
+          echo "kept so far: $state"
+          case "$state,$MONTH" in
+            *more,*) ;;
+            *,false) exit 0 ;;
+            '1 done,true') rm -r "$RUNNER_TEMP/kept" ;;
+            *) sed -i 's/done/more/' "$RUNNER_TEMP/kept/state" ;;
+          esac
+          echo go=true >>"$GITHUB_OUTPUT"
+          echo "name=stryker-${DIR//\//+}" >>"$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.kept.outputs.go
+        with:
+          node-version: ${{ matrix.part.node }}
+      - if: steps.kept.outputs.go
+        run: npm ci --ignore-scripts
+      # Chromium alone: a change is noticed in any browser.
+      - if: steps.kept.outputs.go && contains(matrix.part.browsers, 'chromium')
+        run: npx --no-install playwright install chromium
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.kept.outputs.go && matrix.part.server != ''
+        with:
+          go-version: stable
+          cache: false
+      - if: steps.kept.outputs.go && matrix.part.server != ''
+        env:
+          GOTOOLCHAIN: auto
+          SERVER: ${{ matrix.part.server }}
+          TAGS: ${{ matrix.part.serverTags }}
+        run: go build -C "$SERVER" -tags "$TAGS" -o "$RUNNER_TEMP/server" .
+      - name: Mutation tests (Stryker)
+        if: steps.kept.outputs.go
+        env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+          CPLIEGER_BROWSERS: ${{ matrix.part.browsers && 'chromium' }}
+          SSE_FIXTURE: ${{ matrix.part.server && format('{0}/server', runner.temp) }}
+        run: bash "$CONFIGS/stryker.sh" run "$RUNNER_TEMP/kept" 19800
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.kept.outputs.go
+        with:
+          name: ${{ steps.kept.outputs.name }}
+          path: ${{ runner.temp }}/kept
+          if-no-files-found: error
+          retention-days: 90
+
+  stryker-score:
+    needs: [days, stryker]
+    if: ${{ !cancelled() && needs.stryker.outputs.ran }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: score
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: citool
+        uses: $/actions/citool
+      - env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          MARK: '`// Stryker disable next-line <kind>: <reason>` above its line'
+          PARTS: ${{ needs.days.outputs.stryker }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          mkdir "$RUNNER_TEMP/found"
+          n=0
+          while read -r dir; do
+            n=$((n + 1))
+            bash "$CONFIGS/stryker.sh" fetch "$dir" "$RUNNER_TEMP/kept-$n"
+            [ ! -f "$RUNNER_TEMP/kept-$n/kept.json" ] || bash "$CONFIGS/stryker.sh" report "$dir" "$RUNNER_TEMP/kept-$n" >"$RUNNER_TEMP/found/$n.json"
+          done < <(jq -r '.[].dir' <<<"$PARTS")
+          # Go code in the same repository has an issue and a badge of its own.
+          if git ls-files '*_test.go' | grep -qv testdata; then
+            export TITLE='Changes that no test of the web pages notices' BADGE=mutation-web.json
+          fi
+          bash "$CONFIGS/mutants.sh" "$RUNNER_TEMP/found"
+
   # A publication runs after the merge, when nobody watches any more. The newest one of
   # dev, of the patches and of the stable versions has to have ended well, for the
   # repository as a whole and for each module with numbers of its own.
@@ -406,7 +525,7 @@ jobs:
         run: mkdir -p "$RUNNER_TEMP/found" && bash "$CONFIGS/renew.sh" "$RUNNER_TEMP/found" "$KNOWN"
 
   tell:
-    needs: [days, fuzz, history, links, mutants, score, published, timed, image, renew]
+    needs: [days, fuzz, history, links, mutants, score, stryker, stryker-score, published, timed, image, renew]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

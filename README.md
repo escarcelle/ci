@@ -143,7 +143,7 @@ The branch `badges` of a repository holds what its README can show with [shields
 [![Image size](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/escarcelle/<repository>/badges/size.json)](https://github.com/escarcelle/<repository>/pkgs/container/<repository>)
 ```
 
-`mutation.json` is the share of small changes to its Go code that the tests notice, places without a test included, from the first mutation tests on:
+`mutation.json` is the share of small changes to its code that the tests notice, places without a test included, from the first mutation tests on. In a repository with Go code, `mutation-web.json` is the same for its web packages:
 
 ```markdown
 [![Mutation](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/escarcelle/<repository>/badges/mutation.json)](https://github.com/escarcelle/<repository>/issues?q=is%3Aissue+%22Changes+that+no+test+notices%22)
@@ -186,6 +186,7 @@ GitHub makes a new image private, and until it is public nobody outside can pull
 - Once a week the fuzz tests of each Go module run, two minutes each. An input that makes one fail becomes an issue, which closes once the input is one of the tests.
 - Once a week what every commit changed is searched for passwords and keys, in all branches. In a public repository the log says only how many were found.
 - Once a month the tests of each Go module are tested: one small thing at a time is changed in the program, such as a `<` into a `<=`, and the tests run ([gremlins](https://gremlins.dev/)). The changes that no test notices, or only sometimes, become one issue. `configs/gremlins.yaml` says what is changed.
+- Once a month the same is done with each web package that has a `stryker.config.json` and brings [Stryker](https://stryker-mutator.io/) along. A package that is too large for one night goes on in the next, and its issue grows until then. When its month comes again, only what changed since is tried, so what a new version of another package breaks is not noticed there.
 - Once a month the links to other pages are tried. Broken ones become one issue. `configs/lychee.toml` names the addresses that only refuse machines.
 
 Each repository has days of its own, which come from its name. A night that GitHub leaves out is made up for by the next one. Start `ci.yaml` by hand on `dev` to run all of it at once.

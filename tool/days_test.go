@@ -11,11 +11,11 @@ import (
 func TestDaysSplitsAModuleWithManyFuzzTests(t *testing.T) {
 	h := newHistory(t)
 	h.commit("go.mod", root, "a_test.go", "func TestA(t *testing.T) {}\n", "testdata/b_test.go", "func FuzzB(f *testing.F) {}\n")
-	h.want("week=true\nfuzz=[]\nlinks=true\nmutants=[]\n", "days", "o/r")
+	h.want("week=true\nfuzz=[]\nlinks=true\nmutants=[]\nstryker=[]\n", "days", "o/r")
 	h.commit("sub/go.mod", nested, "sub/x/a_test.go", strings.Repeat("func FuzzA(f *testing.F) {}\n", 100), "deep/a_test.go", "func FuzzA(f *testing.F) {}\n")
-	h.want("week=true\n"+`fuzz=[{"dir":".","share":0,"of":1},{"dir":"sub","share":0,"of":1}]`+"\nlinks=true\nmutants=[]\n", "days", "o/r")
+	h.want("week=true\n"+`fuzz=[{"dir":".","share":0,"of":1},{"dir":"sub","share":0,"of":1}]`+"\nlinks=true\nmutants=[]\nstryker=[]\n", "days", "o/r")
 	h.commit("sub/b_test.go", "func FuzzB(f *testing.F) {}\n")
-	h.want("week=true\n"+`fuzz=[{"dir":".","share":0,"of":1},{"dir":"sub","share":0,"of":2},{"dir":"sub","share":1,"of":2}]`+"\nlinks=true\nmutants=[]\n", "days", "o/r")
+	h.want("week=true\n"+`fuzz=[{"dir":".","share":0,"of":1},{"dir":"sub","share":0,"of":2},{"dir":"sub","share":1,"of":2}]`+"\nlinks=true\nmutants=[]\nstryker=[]\n", "days", "o/r")
 }
 
 func TestDaysSpreadsALargeModuleOverSeveralMutationJobs(t *testing.T) {
@@ -23,9 +23,9 @@ func TestDaysSpreadsALargeModuleOverSeveralMutationJobs(t *testing.T) {
 	code := func(lines int) string { return strings.Repeat("\n", lines) }
 	h.commit("go.mod", root, "a.go", code(10), "x/a.go", code(20), "x/a_test.go", "", "testdata/b.go", code(100_000),
 		"sub/go.mod", nested, "sub/a.go", code(10))
-	h.want("week=true\nfuzz=[]\nlinks=true\n"+`mutants=[{"dir":".","without":""}]`+"\n", "days", "o/r")
+	h.want("week=true\nfuzz=[]\nlinks=true\n"+`mutants=[{"dir":".","without":""}]`+"\nstryker=[]\n", "days", "o/r")
 	h.commit("sub/big/a.go", code(20_000), "sub/big/b.go", code(30_000), "sub/big/deep/a.go", code(30_000), "sub/small/a.go", code(20_000), "sub/a_test.go", "")
-	h.want("week=true\nfuzz=[]\nlinks=true\n"+`mutants=[{"dir":".","without":""},{"dir":"sub","without":"^(big/deep/|small/)[^/]*$"},{"dir":"sub","without":"^(big/|)[^/]*$"}]`+"\n", "days", "o/r")
+	h.want("week=true\nfuzz=[]\nlinks=true\n"+`mutants=[{"dir":".","without":""},{"dir":"sub","without":"^(big/deep/|small/)[^/]*$"},{"dir":"sub","without":"^(big/|)[^/]*$"}]`+"\nstryker=[]\n", "days", "o/r")
 }
 
 func TestSpreadGivesEachPackageToOneJob(t *testing.T) {
