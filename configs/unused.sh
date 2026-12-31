@@ -7,9 +7,9 @@ set -euo pipefail
 version=$1 folder=$2 temp=$3
 kind=library
 [ ! -f "$folder/Dockerfile" ] || kind=application
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/again.sh"
 cd "$folder"
-
-again() { "$@" || { sleep 10 && "$@"; } || { sleep 30 && "$@"; }; }
 
 # A Go module below the top looks at its own Go alone. A folder without a go.mod leaves the
 # Go modules below it to themselves.

@@ -159,15 +159,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - id: scan
+        uses: $/actions/scan
       - env:
+          FUNCTIONS: ${{ steps.scan.outputs.functions }}
           GH_TOKEN: ${{ github.token }}
           IMAGES: ${{ needs.plan.outputs.images }}
         run: |
+          # shellcheck source=/dev/null
+          . "$FUNCTIONS"
           docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
-          docker pull -q "$IMAGE"
+          again docker pull -q "$IMAGE"
           # The tests of the other images ran before the merge. Here each has to start.
           for name in $(jq -r '.[]' <<<"$IMAGES"); do
-            docker run --rm --entrypoint true "ghcr.io/$GITHUB_REPOSITORY-$name:run-$GITHUB_RUN_ID"
+            again docker run --rm --entrypoint true "ghcr.io/$GITHUB_REPOSITORY-$name:run-$GITHUB_RUN_ID"
           done
           docker logout ghcr.io
       - uses: $/actions/try-image
@@ -235,13 +240,13 @@ jobs:
           TRIVY: ${{ steps.scan.outputs.trivy }}
           VERSION: ${{ needs.plan.outputs.image }}
         run: |
-          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
-          docker pull -q "$IMAGE:$BEFORE"
-          # A version that has an image already keeps it, whatever was built since.
-          if docker pull -q "$IMAGE:$VERSION"; then NOW=:$VERSION; else docker pull -q "$IMAGE$NOW"; fi
-          docker logout ghcr.io
           # shellcheck source=/dev/null
           . "$FUNCTIONS"
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          again docker pull -q "$IMAGE:$BEFORE"
+          # A version that has an image already keeps it, whatever was built since.
+          if docker pull -q "$IMAGE:$VERSION"; then NOW=:$VERSION; else again docker pull -q "$IMAGE$NOW"; fi
+          docker logout ghcr.io
           closed "$IMAGE:$BEFORE" "$IMAGE$NOW" | tee "$RUNNER_TEMP/closed"
           { echo "before=$BEFORE"; echo 'holes<<END'; cat "$RUNNER_TEMP/closed"; echo END; } >>"$GITHUB_OUTPUT"
 
@@ -315,13 +320,15 @@ jobs:
           SCANNER: docker/buildkit-syft-scanner:1.13.0@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
           VERSION: ${{ steps.now.outputs.image }}
         run: |
+          # shellcheck source=/dev/null
+          . "$CONFIGS/again.sh"
           docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
           digest=$(bash "$CONFIGS/choose.sh" "$IMAGE" "$BUILT")
           echo "digest=$digest" >>"$GITHUB_OUTPUT"
           echo "${digest#sha256:}  $IMAGE" >"$RUNNER_TEMP/images"
           for name in $(jq -r '.[]' <<<"$IMAGES"); do
             built=
-            [ -z "$BUILT" ] || built=$(docker buildx imagetools inspect "$IMAGE-$name:run-$GITHUB_RUN_ID" --format '{{.Manifest.Digest}}')
+            [ -z "$BUILT" ] || built=$(again docker buildx imagetools inspect "$IMAGE-$name:run-$GITHUB_RUN_ID" --format '{{.Manifest.Digest}}')
             digest=$(bash "$CONFIGS/choose.sh" "$IMAGE-$name" "$built")
             echo "${digest#sha256:}  $IMAGE-$name" >>"$RUNNER_TEMP/images"
           done
@@ -346,20 +353,21 @@ jobs:
       - name: Give the images their names
         if: steps.image.outputs.digest != ''
         env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
           NAMES: ${{ steps.now.outputs.names }}
           NUMBER: ${{ steps.now.outputs.image }}
         run: |
+          # shellcheck source=/dev/null
+          . "$CONFIGS/again.sh"
+          is() { [ "$(docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}')" = "$2" ]; }
           tac "$RUNNER_TEMP/images" >"$RUNNER_TEMP/top-last"
           for names in "$NUMBER" "$NAMES"; do
             [ -n "$names" ] || continue
             while read -r sum image; do
               args=()
               for name in $names; do args+=(-t "$image:$name"); done
-              give() { docker buildx imagetools create "${args[@]}" "$image@sha256:$sum"; }
-              give || { sleep 20 && give; }
-              for name in $names; do
-                [ "$(docker buildx imagetools inspect "$image:$name" --format '{{.Manifest.Digest}}')" = "sha256:$sum" ]
-              done
+              again docker buildx imagetools create "${args[@]}" "$image@sha256:$sum"
+              for name in $names; do again is "$image:$name" "sha256:$sum"; done
             done <"$RUNNER_TEMP/top-last"
           done
 

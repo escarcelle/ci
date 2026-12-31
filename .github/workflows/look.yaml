@@ -457,7 +457,7 @@ jobs:
             [ -z "$AT" ] || git cat-file -e "origin/$branch:images/${AT#-}/Dockerfile" || { echo 'not in the stable version yet'; exit 0; }
           fi
           docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
-          docker pull -q "$IMAGE"
+          again docker pull -q "$IMAGE"
           docker logout ghcr.io
           mkdir -p "$FOUND" "$RUNNER_TEMP/source"
           cd "$FOUND"

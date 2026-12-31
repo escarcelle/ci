@@ -19,7 +19,9 @@ case "$*" in
   'buildx bake --file docker-bake.hcl --print') cat "$ROOT/bake.json" ;;
   'buildx bake --file docker-bake.hcl --load '*) echo "${*:6}" >"$ROOT/built" ;;
   'run --rm --entrypoint true '*) [ "$5" != "${DEAD:-}" ] ;;
-  'buildx imagetools inspect '*) f=$ROOT/${4##*/}; if [ -f "$f" ]; then cat "$f"; else echo "${WHY:-$4: not found}" >&2; exit 1; fi ;;
+  'buildx imagetools inspect '*)
+    [ ! -s "$ROOT/lacks" ] || { sed -i 1d "$ROOT/lacks" && echo "$4: not found" >&2 && exit 1; }
+    f=$ROOT/${4##*/}; if [ -f "$f" ]; then cat "$f"; else echo "${WHY:-$4: not found}" >&2; exit 1; fi ;;
   *) exit 9 ;;
 esac
 STUB
@@ -80,6 +82,8 @@ is 'a stable one gets the image of its test version' "$(FROM=v1.0.0-dev.3 choose
 is 'but only when it was built here' "$(FROM=v1.0.0-dev.3 PROOF=1 choose)" ''
 echo sha256:old >"$root/r:v1.0.0"
 is 'a version keeps the image it has' "$(choose sha256:new)" sha256:old
+printf '1\n2\n' >"$root/lacks"
+is 'also when a server of the registry does not have it yet' "$(choose sha256:new)" sha256:old
 is 'but not one that somebody else has put there' "$(PROOF=1 choose sha256:new)" ''
 rm "$root/r:v1.0.0"
 is 'and a registry that does not answer stops it' "$(WHY='503 Service Unavailable' choose sha256:new)" ''

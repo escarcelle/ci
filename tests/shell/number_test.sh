@@ -61,8 +61,8 @@ version=v1.2.0
 revision=0123456789abcdef'
 echo 1 >"$root/refusals"
 is 'a push refused once is sent again' "$(number)" $'sha256:final\ncode 0'
-printf '1\n2\n' >"$root/refusals"
-is 'refused twice, it fails' "$(number)" 'code 1'
+printf '1\n2\n3\n' >"$root/refusals"
+is 'refused three times, it fails' "$(number)" 'code 1'
 repository '{"spdx_id": "MIT"}'
 is 'another licence stays as it is' "$(number >/dev/null && license)" MIT
 repository null

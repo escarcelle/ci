@@ -1,5 +1,7 @@
 # shellcheck shell=bash
 # Functions that look into an image on this machine. TRIVY names the program.
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/again.sh"
 
 trivy() {
   docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$RUNNER_TEMP/trivy:/root/.cache" "$TRIVY" image --quiet "$@"

@@ -5,8 +5,10 @@
 set -euo pipefail
 image=$1 tested=${2:-}
 why=$(mktemp)
+ask() { docker buildx imagetools inspect "$image:$name" --format '{{.Manifest.Digest}}' 2>"$why"; }
 for name in $VERSION $FROM; do
-  if found=$(docker buildx imagetools inspect "$image:$name" --format '{{.Manifest.Digest}}' 2>"$why"); then
+  # A server of the registry can lack what the others have, so three answers count.
+  if found=$(ask || ask || ask); then
     gh attestation verify "oci://$image@$found" --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA" \
       --signer-workflow escarcelle/ci/.github/workflows/publish.yaml >&2
     if [ "$name" = "$VERSION" ]; then
