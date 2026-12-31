@@ -115,6 +115,8 @@ An image has its number in the variable `BUILD_VERSION`, for example `v1.2.0-dev
 version := cmp.Or(os.Getenv("BUILD_VERSION"), "dev")
 ```
 
+The test of an image starts it with the word `version` and a made-up one, and it has to say that one.
+
 The labels of an image (its version, source, description and licence) are put in at the same time. The licence is the one of the repository. An image that holds programs under other licences names them all in its `Dockerfile`:
 
 ```dockerfile

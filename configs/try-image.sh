@@ -4,7 +4,7 @@
 #   tests/image-smoke.conf  starts the image, waits until it is healthy and then
 #                           calls smoke_verify
 #   tests/image-test.sh     gets the image as its argument and does all by itself
-# Before them it looks at the licence texts in the image.
+# Before them it looks at the licence texts in the image, and asks the program its version.
 set -eu
 image=$1
 
@@ -63,6 +63,22 @@ $differ"
   echo "$name: the licence texts are there"
 )
 
+# The version is written into an image when it is published (number.sh). A program that does
+# not read it would say "dev" for ever.
+version() {
+  local said
+  [ -f go.mod ] || return 0
+  if ! git grep -q BUILD_VERSION -- '*.go' ':(exclude)*_test.go'; then
+    echo '::warning::No program here reads BUILD_VERSION, so this image will not know its version'
+    return 0
+  fi
+  said=$(timeout 30 docker run --rm -e BUILD_VERSION=v0.0.1-tried "$image" version 2>&1) || true
+  case $said in
+    *v0.0.1-tried*) echo 'it says its version' ;;
+    *) fail "started with the word \"version\" and BUILD_VERSION=v0.0.1-tried, the image does not say it, but: ${said:-nothing}" ;;
+  esac
+}
+
 clean() {
   local code=$?
   [ "$code" -eq 0 ] || docker logs "$SMOKE_CONTAINER" 2>&1 | tail -40 >&2 || true
@@ -90,6 +106,7 @@ smoke() {
 }
 
 licences
+version
 tests=0
 if [ -f tests/image-smoke.conf ]; then
   # In a shell of its own, and in no condition: there a failing line would not end it.
