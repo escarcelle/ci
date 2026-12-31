@@ -497,7 +497,7 @@ jobs:
           FOLDERS: ${{ needs.plan.outputs.unused }}
           GOTOOLCHAIN: auto
           # renovate: datasource=go depName=github.com/cplieger/deadset/v2
-          V: v2.0.0-dev.99
+          V: v2.0.0-dev.102
         run: |
           export GOBIN=$RUNNER_TEMP/bin PATH=$RUNNER_TEMP/bin:$PATH
           mkdir "$RUNNER_TEMP/build"
