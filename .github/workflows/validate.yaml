@@ -613,6 +613,10 @@ jobs:
         runner: [ubuntu-26.04, ubuntu-26.04-arm] # the same Docker on both
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    env:
+      # The version that docker/github-builder names, which publishes the image.
+      # renovate: datasource=docker depName=moby/buildkit
+      BUILDKIT: moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -621,7 +625,12 @@ jobs:
           # renovate: datasource=docker depName=hadolint/hadolint
           HADOLINT: hadolint/hadolint:v2.20.0-alpine@sha256:dd1bdb0186e7a2afea2a32f3fbb06b7ae401bd498e7f115fd5c820ab0e6bb519
         run: docker run --rm -i "$HADOLINT" hadolint --ignore DL3018 --ignore DL3066 - <Dockerfile
-      - run: docker build --tag candidate .
+      # The kind of builder that publishes it, and `buildx`, because a plain `docker build` goes on with
+      # the one inside Docker: that one leaves an empty folder closed that COPY --chmod=1777 opens.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=${{ env.BUILDKIT }}
+      - run: docker buildx build --load --tag candidate .
       - name: Try the image
         uses: $/actions/try-image
         with:
