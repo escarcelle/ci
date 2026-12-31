@@ -58,7 +58,7 @@ licences() (
 $differ"
     # Who keeps the names of the packages in the repository hears of each that comes or goes.
     if [ -f licenses/APK-MANIFEST ]; then
-      differ=$(LC_ALL=C comm -3 <(cut -d' ' -f1 licenses/APK-MANIFEST | LC_ALL=C sort -u) <(sed -n 's/^P://p' "$work/apk" | LC_ALL=C sort -u))
+      differ=$(LC_ALL=C comm -3 <(awk 'NF {print $1}' licenses/APK-MANIFEST | LC_ALL=C sort -u) <(sed -n 's/^P://p' "$work/apk" | LC_ALL=C sort -u))
       [ -z "$differ" ] || fail "licenses/APK-MANIFEST and the packages of the image differ (left: gone from the image, right: new in it):
 $differ"
     fi
