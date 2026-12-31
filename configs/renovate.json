@@ -180,6 +180,13 @@
       "versioning": "semver"
     },
     {
+      "description": "What an image in images/ builds on is made from the same commit. With a digest behind its name the published one would come in its place.",
+      "matchFileNames": ["images/*/Dockerfile"],
+      "matchPackageNames": ["ghcr.io/escarcelle/**"],
+      "matchCurrentValue": "/^dev$/",
+      "enabled": false
+    },
+    {
       "description": "The version of ci moves once a week, so that a mistake in it shows in ci and the trial repositories first.",
       "matchPackageNames": ["escarcelle/ci"],
       "groupName": "ci",

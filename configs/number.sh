@@ -5,8 +5,10 @@
 set -euo pipefail
 image=$1 tested=$2
 export VERSION=$3
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/again.sh"
 
-inspect() { docker buildx imagetools inspect "$image@$1" --format '{{json .Image}}'; }
+inspect() { again docker buildx imagetools inspect "$image@$1" --format '{{json .Image}}'; }
 rest() { jq -ceS 'map_values([.config, .rootfs.diff_ids] | if .[1] | length > 0 then del(.[0].Env, .[0].Labels) else error("no layers") end)'; }
 before=$(inspect "$tested")
 
@@ -20,9 +22,12 @@ labels=$(gh api "repos/$GITHUB_REPOSITORY" | jq -r --arg license "$license" '
 readarray -t labels <<<"$labels"
 
 result=$(mktemp)
-printf 'FROM %s\nENV BUILD_VERSION=%s\n' "$image@$tested" "$VERSION" \
-  | docker buildx build --platform linux/amd64,linux/arm64 --sbom="generator=$SCANNER" --provenance=mode=max --metadata-file "$result" \
-    "${labels[@]}" --tag "$image:numbered" --push - >&2
+number() {
+  printf 'FROM %s\nENV BUILD_VERSION=%s\n' "$image@$tested" "$VERSION" \
+    | docker buildx build --platform linux/amd64,linux/arm64 --sbom="generator=$SCANNER" --provenance=mode=max --metadata-file "$result" \
+      "${labels[@]}" --tag "$image:numbered" --push - >&2
+}
+again number
 digest=$(jq -er '."containerimage.digest"' "$result")
 
 was=$(rest <<<"$before")

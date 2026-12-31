@@ -140,7 +140,7 @@ func (r *repo) noTestParts(p part) error {
 		if notDependency(f) || !r.ships(f) || !p.Image && !r.holds(p, f) {
 			continue
 		}
-		b, err := os.ReadFile(path.Join(r.dir, f))
+		b, err := r.dependencies(f)
 		if err != nil {
 			return err
 		}
@@ -149,6 +149,26 @@ func (r *repo) noTestParts(p part) error {
 		}
 	}
 	return nil
+}
+
+// context is a name in docker-bake.hcl for another image of the same commit. It says ":dev",
+// but no test version comes in under it.
+var context = regexp.MustCompile(`"(ghcr\.io/[^"]+)"\s*=\s*"target:`)
+
+// dependencies is what f says, without such names.
+func (r *repo) dependencies(f string) ([]byte, error) {
+	b, err := os.ReadFile(path.Join(r.dir, f))
+	if err != nil || !strings.HasPrefix(f, "images/") {
+		return b, err
+	}
+	bake, err := os.ReadFile(path.Join(r.dir, "docker-bake.hcl"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	for _, own := range context.FindAllSubmatch(bake, -1) {
+		b = bytes.ReplaceAll(b, own[1], nil)
+	}
+	return b, nil
 }
 
 var (
@@ -219,9 +239,9 @@ func proven(repository, version, commit string) error {
 	return err
 }
 
-// scanned asks whether the last night of dev was good for the test image: its full
-// check, and look.yaml's search for holes, which orders a new build when that
-// closes a serious one and fails when the build ordered before had failed.
+// scanned asks whether the last night of dev was good for each test image: its full
+// check, and look.yaml's search for holes on both kinds of machine, which orders a new
+// build when that closes a serious one and fails when the build ordered before had failed.
 func scanned(repository, version string) error {
 	if version == "" {
 		return nil
@@ -238,11 +258,11 @@ func scanned(repository, version string) error {
 	if time.Since(night) > 48*time.Hour {
 		return fmt.Errorf("the last night that searched the image for holes is that of %s", at)
 	}
-	b, err = gh("api", "repos/"+repository+"/actions/runs/"+id+"/jobs?per_page=100", "--jq", `.jobs[] | select(.name == "ci / validate" or .name == "look / image (dev)") | .conclusion`)
+	b, err = gh("api", "--paginate", "repos/"+repository+"/actions/runs/"+id+"/jobs?per_page=100", "--jq", `.jobs[] | select(.name == "ci / validate" or (.name | test("^look / image [(]([^,]+, )?dev, "))) | .conclusion`)
 	if err != nil {
 		return err
 	}
-	if all := strings.Fields(b); !slices.Equal(all, []string{good, good}) {
+	if all := strings.Fields(b); len(all) < 3 || slices.ContainsFunc(all, func(c string) bool { return c != good }) {
 		return fmt.Errorf("the last night of dev, %s, was not good: %q", at, all)
 	}
 	return nil
