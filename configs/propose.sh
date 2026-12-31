@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# propose.sh <proposal>: puts new data on a branch data/refresh-<number of the run> and keeps
-# an issue that says how to open the request. PATHS are the files it may change, RUN is the
-# address of the run. The folder holds what a program made that read other people's data, so
-# all of it is only text here:
+# propose.sh <proposal>: puts new data on a branch data/refresh-<number of the run>, for which
+# ravaudeur opens the request within the hour, and keeps an issue about what a person has to look
+# at. PATHS are the files it may change, RUN is the address of the run. The folder holds what a
+# program made that read other people's data, so all of it is only text here:
 #   proposal.json  {"changes": [the files it changed]}, empty when nothing is new
 #   files/<file>   the new content of each
 #   title, body.md the title of the request, and what is new
@@ -34,7 +34,7 @@ earlier=$(git for-each-ref --format='%(refname:lstrip=3)' 'refs/remotes/origin/d
 bot='41898282+github-actions[bot]@users.noreply.github.com'
 branch=
 if [ -s "$work/changes" ]; then
-  # Somebody copies it into a shell with the command of the issue.
+  # It becomes the title of the commit and of the request.
   title=$(cat "$proposal/title")
   [[ $title =~ ^[a-z]+(\([a-z0-9/-]+\))?:\ [A-Za-z0-9\ ,.:+_/-]{1,90}$ ]] || fail "The title $(code <<<"$title") has characters that have no place in one"
   while read -r file; do
@@ -52,11 +52,8 @@ if [ -s "$work/changes" ]; then
     git -c user.name='github-actions[bot]' -c user.email="$bot" commit -q -m "$title" -m "Made by $RUN."
     git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push -q origin "$branch"
   fi
-  # The command is for somebody else's shell, in any folder.
-  at=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY
-  cat >>"$work/lines" <<EOF
-- New data: \`$title\`, [see what changes]($at/compare/$GITHUB_REF_NAME...$branch). $(code <"$proposal/body.md") This opens the request: \`gh pr create -R $GITHUB_REPOSITORY --base $GITHUB_REF_NAME --head $branch --title "$title" --body "New data, on a branch that a run made."\`
-EOF
+  # The request names the run, and the run says what is new.
+  printf '%s: %s\n' "$branch" "$(code <"$proposal/body.md")" >>"$GITHUB_STEP_SUMMARY"
 fi
 if [ -f "$proposal/notices.json" ]; then
   jq -c '.[]' "$proposal/notices.json" | while read -r notice; do
@@ -65,9 +62,10 @@ if [ -f "$proposal/notices.json" ]; then
   done >>"$work/lines"
 fi
 touch "$work/lines"
-bash "$(dirname "$0")/issue.sh" 'New data from outside' "$work/lines" 'Nobody but a person can open a request here.'
-# An older proposal is out of date, but for one that somebody opened or worked on.
+bash "$(dirname "$0")/issue.sh" 'New data from outside' "$work/lines" 'The program that renews the data met these, and only a person can judge them.'
+# An older proposal is out of date, but for one that somebody worked on. Without its branch its
+# request closes, and the new one takes its place.
 for old in $earlier; do
   [ "$old" != "$branch" ] && [ "$(git log -1 --format=%ae "origin/$old")" = "$bot" ] || continue
-  [ "$(gh pr list --head "$old" --state open --json number --jq length)" != 0 ] || gh api -X DELETE "repos/{owner}/{repo}/git/refs/heads/$old"
+  gh api -X DELETE "repos/{owner}/{repo}/git/refs/heads/$old"
 done

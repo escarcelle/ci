@@ -408,6 +408,20 @@ jobs:
             jq -rs --arg name "${file##*/}" 'max_by(.createdAt) // empty | select(.conclusion != "success") | "\($name): \(.url)"' "$RUNNER_TEMP/newest" >>"$RUNNER_TEMP/failed"
           done <"$RUNNER_TEMP/active"
           [ ! -s "$RUNNER_TEMP/failed" ] || { echo '::error::The newest run of these timed workflows was not good. Repair it, start it by hand, or switch the workflow off:'; cat "$RUNNER_TEMP/failed"; exit 1; }
+      # ravaudeur opens the request for new data within the hour (propose.yaml).
+      - if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          list() { git -c credential.helper= -c 'credential.helper=!gh auth git-credential' ls-remote origin "$1"; }
+          list 'refs/heads/data/refresh-*' >"$RUNNER_TEMP/branches"
+          list 'refs/pull/*/head' | cut -f1 >"$RUNNER_TEMP/requests"
+          while read -r commit ref; do
+            made=$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit" --jq .commit.committer.date)
+            if grep -qxF "$commit" "$RUNNER_TEMP/requests" || [ $(($(date +%s) - $(date -d "$made" +%s))) -lt 43200 ]; then continue; fi
+            echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$GITHUB_REF_NAME...${ref#refs/heads/}?expand=1" >>"$RUNNER_TEMP/waits"
+          done <"$RUNNER_TEMP/branches"
+          [ ! -s "$RUNNER_TEMP/waits" ] || { echo '::error::This new data waits for a request. ravaudeur opens it once an hour, so look why it did not. A person opens it here:'; cat "$RUNNER_TEMP/waits"; exit 1; }
 
   image:
     needs: days
