@@ -1,6 +1,6 @@
 # What every night looks at beside the full check. For the published test and stable
-# image: a new build is ordered when it closes a serious hole, and every seventh day
-# of an image when a package in it has changed. What takes long has a day of its own,
+# image, for both kinds of machine: a new build is ordered when it closes a serious hole,
+# and every seventh day of an image when a package in it has changed. What takes long has a day of its own,
 # another one in each repository: the fuzz tests and the search of all commits for
 # passwords once a week, the links to other pages and the mutation tests once a month.
 # A run that was started by hand does all of it. What they find becomes an issue.
@@ -33,6 +33,7 @@ jobs:
       fuzz: ${{ steps.days.outputs.fuzz }}
       links: ${{ steps.days.outputs.links }}
       mutants: ${{ steps.days.outputs.mutants }}
+      image: ${{ steps.image.outputs.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,6 +47,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NIGHT: ${{ github.event_name == 'schedule' && github.run_id || 0 }}
         run: '"$CITOOL" days -run "$NIGHT" "$GH_REPO" | tee -a "$GITHUB_OUTPUT"'
+      - id: image
+        run: '[ ! -f Dockerfile ] || echo image=true >>"$GITHUB_OUTPUT"'
 
   fuzz:
     needs: days
@@ -290,16 +293,20 @@ jobs:
           [ ! -s "$RUNNER_TEMP/failed" ] || { echo '::error::The newest run of these timed workflows was not good. Repair it, start it by hand, or switch the workflow off:'; cat "$RUNNER_TEMP/failed"; exit 1; }
 
   image:
+    needs: days
+    if: needs.days.outputs.image == 'true'
     strategy:
       fail-fast: false
       matrix:
         name: [dev, latest]
-    runs-on: ubuntu-latest
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     permissions:
-      actions: write
+      actions: read
       contents: read
       packages: read
+      security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -307,14 +314,14 @@ jobs:
           persist-credentials: false
       - id: scan
         uses: $/actions/scan
-      - env:
+      - id: holes
+        env:
           FUNCTIONS: ${{ steps.scan.outputs.functions }}
           TRIVY: ${{ steps.scan.outputs.trivy }}
           GH_TOKEN: ${{ github.token }}
           NAME: ${{ matrix.name }}
           IMAGE: ghcr.io/${{ github.repository }}:${{ matrix.name }}
         run: |
-          [ -f Dockerfile ] || exit 0
           # shellcheck source=/dev/null
           . "$FUNCTIONS"
           branch=$GITHUB_REF_NAME
@@ -325,8 +332,11 @@ jobs:
           docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
           docker pull -q "$IMAGE"
           docker logout ghcr.io
-          cd "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/found"
+          cd "$RUNNER_TEMP/found"
           holes "$IMAGE" >holes-now
+          trivy --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --format sarif "$IMAGE" >"$RUNNER_TEMP/holes.sarif"
+          echo listed=true >>"$GITHUB_OUTPUT"
           built=$(date -d "$(docker image inspect --format '{{.Created}}' "$IMAGE")" +%s)
           age=$((($(date +%s) - built) / 86400))
           echo "$IMAGE is $age days old and has $(wc -l <holes-now) serious holes that an update closes"
@@ -344,17 +354,55 @@ jobs:
           git -C "$GITHUB_WORKSPACE" checkout -q "origin/$branch"
           docker build -q --pull --no-cache -t candidate "$GITHUB_WORKSPACE"
           holes candidate >holes-then
-          echo 'holes that stay:'; LC_ALL=C comm -12 holes-now holes-then
+          echo 'holes that stay:'; LC_ALL=C comm -12 holes-now holes-then | tee stay
           echo 'holes that go away with a new build:'; LC_ALL=C comm -23 holes-now holes-then | tee why
           if [ "$due" = 1 ]; then
             parts "$IMAGE" >parts-now
             parts candidate >parts-then
             echo 'packages that a new build changes:'; LC_ALL=C comm -3 parts-now parts-then | tee -a why
           fi
-          [ ! -s why ] || gh workflow run release.yaml -R "$GITHUB_REPOSITORY" --ref "$branch" -f rebuild=true
+          [ ! -s why ] || echo "$branch" >branch
+      # The tab "Security" of the repository. GitHub has none for a private one.
+      - if: ${{ !cancelled() && steps.holes.outputs.listed && !github.event.repository.private }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: ${{ runner.temp }}/holes.sarif
+          category: image-${{ matrix.name }}-${{ runner.arch }}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.name }}-${{ runner.arch == 'X64' && 'amd64' || 'arm64' }}
+          path: ${{ runner.temp }}/found
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # One new build is for both kinds of machine, whichever of them wants it.
+  renew:
+    needs: image
+    if: ${{ !cancelled() && needs.image.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+      issues: write
+    steps:
+      - id: citool
+        uses: $/actions/citool
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-*
+          path: ${{ runner.temp }}/found
+      - env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          KNOWN: ${{ needs.image.result == 'success' }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: mkdir -p "$RUNNER_TEMP/found" && bash "$CONFIGS/renew.sh" "$RUNNER_TEMP/found" "$KNOWN"
 
   tell:
-    needs: [days, fuzz, history, links, mutants, score, published, timed, image]
+    needs: [days, fuzz, history, links, mutants, score, published, timed, image, renew]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -421,7 +469,7 @@ jobs:
             | if .value.result == "success" then empty
               elif .key == "fuzz" and .value.result == "skipped" and $days.outputs.week == "true" then empty # due, and no fuzz tests
               elif .key == "mutants" and .value.result == "skipped" and $days.outputs.links == "true" then empty # due, and no Go
-              elif .value.result != "skipped" or ($days.result != "success" and (.key | IN("fuzz", "history", "links", "mutants"))) then "\($line)\(.value.result) in \(env.RUN)"
+              elif .value.result != "skipped" or ($days.result != "success" and (.key | IN("fuzz", "history", "links", "mutants", "image"))) then "\($line)\(.value.result) in \(env.RUN)"
               else $issue[0].body // "" | split("\n")[] | select(startswith($line)) end' <<<"$RESULTS" >"$RUNNER_TEMP/bad"
           if [ ! -s "$RUNNER_TEMP/bad" ]; then
             [ -z "$open" ] || gh issue close "$open" --comment "Good again: $RUN"

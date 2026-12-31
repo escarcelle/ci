@@ -50,9 +50,10 @@ jobs:
             sed 's/^/- /' "$RUNNER_TEMP/up-to"
           } | gh issue create --title "$TITLE" --body-file -
 
-  # GitHub switches the timed runs of a public repository off when nobody has changed it
-  # for 60 days. Then nothing looks for holes there any more, and nothing says so.
-  switched-off:
+  # What a repository cannot tell by itself: that its nights no longer run, because GitHub
+  # switched them off after 60 days without a change or for another reason, and that
+  # nobody can fetch its image without a sign-in.
+  repositories:
     if: github.ref_name == 'dev'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -65,22 +66,38 @@ jobs:
           cd "$RUNNER_TEMP"
           gh api --paginate "orgs/$OWNER/repos?type=public&per_page=100" --jq '.[] | select(.archived | not) | .full_name' >repositories
           [ -s repositories ]
+          there() { # <path at GitHub's API>: is there such a thing? Another answer than yes or no ends the run
+            gh api --silent "$1" 2>why || { grep -q 'HTTP 404' why || { cat why >&2; exit 1; }; return 1; }
+          }
           while read -r repository; do
-            gh api --paginate "repos/$repository/actions/workflows?per_page=100" --jq '.workflows[] | select(.state == "disabled_inactivity") | .html_url'
-          done <repositories >off
-          echo "$(wc -l <repositories) repositories, $(wc -l <off) workflows switched off"
-          [ ! -s off ] || { echo '::error::Switch these on again, with the button on their page:'; cat off; exit 1; }
+            gh api --paginate "repos/$repository/actions/workflows?per_page=100" --jq '.workflows[]' >workflows
+            jq -r 'select(.state == "disabled_inactivity") | "\(.html_url) is switched off. The button on that page switches it on again."' workflows
+            since=$(jq -r 'select(.path == ".github/workflows/ci.yaml" and .state == "active") | .created_at' workflows)
+            if [ -n "$since" ] && there "repos/$repository/contents/.github/workflows/ci.yaml"; then
+              night=$(gh api "repos/$repository/actions/workflows/ci.yaml/runs?event=schedule&per_page=1" --jq '.workflow_runs[0].created_at // empty')
+              [ $(($(date +%s) - $(date -d "${night:-$since}" +%s))) -lt $((60 * 3600)) ] \
+                || echo "https://github.com/$repository/actions/workflows/ci.yaml has not run by itself for 60 hours. Read what GitHub says on that page."
+            fi
+            if there "repos/$repository/contents/Dockerfile" && [ "$(gh api "repos/$repository/git/matching-refs/tags/v" --jq length)" != 0 ]; then
+              token=$(curl -sS --retry 5 "https://ghcr.io/token?scope=repository:$repository:pull" | jq -r '.token // ""')
+              code=$(curl -sS --retry 5 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" -H 'Accept: application/vnd.oci.image.index.v1+json' "https://ghcr.io/v2/$repository/manifests/dev")
+              [ "$code" = 200 ] || echo "ghcr.io/$repository:dev cannot be fetched without a sign-in ($code). A new image is private until somebody makes it public: https://github.com/orgs/$OWNER/packages/container/${repository#*/}/settings"
+            fi
+          done <repositories >wrong
+          echo "looked at $(wc -l <repositories) repositories"
+          [ ! -s wrong ] || { echo '::error::These need a hand:'; cat wrong; exit 1; }
 
   look:
-    needs: [ci, changes, switched-off]
+    needs: [ci, changes, repositories]
     if: ${{ !cancelled() && github.ref_name == 'dev' }}
     permissions:
       actions: write
       contents: write
       issues: write
       packages: read
+      security-events: write
     uses: $/.github/workflows/look.yaml
     with:
       checks: >-
-        ${{ needs.changes.result == 'success' && needs.switched-off.result == 'success' && needs.ci.result
-        || format('{0}, the list of changes elsewhere: {1}, the search for timed runs that GitHub switched off: {2}', needs.ci.result, needs.changes.result, needs.switched-off.result) }}
+        ${{ needs.changes.result == 'success' && needs.repositories.result == 'success' && needs.ci.result
+        || format('{0}, the list of changes elsewhere: {1}, the look at all repositories: {2}', needs.ci.result, needs.changes.result, needs.repositories.result) }}
