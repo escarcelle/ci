@@ -537,4 +537,4 @@ jobs:
         run: |
           jq -r 'to_entries[] | select(.value.result | IN("success", "skipped") | not) | "- \(.key): \(.value.result)"' <<<"$NEEDS" >"$RUNNER_TEMP/failed"
           bash "$CONFIGS/issue.sh" "No version came out of $GITHUB_REF_NAME" "$RUNNER_TEMP/failed" \
-            "Repair what $RUN names, or start its failed jobs again. The next version closes this too."
+            'Repair what the run names, or start its failed jobs again.'
