@@ -70,8 +70,11 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          settings/look.sh "$OWNER" | tee "$RUNNER_TEMP/found"
-          configs/issue.sh 'Repositories that need a hand' "$RUNNER_TEMP/found" 'Each line says what to do.'
+          all=true
+          settings/look.sh "$OWNER" >"$RUNNER_TEMP/found" || all=false
+          cat "$RUNNER_TEMP/found"
+          configs/issue.sh 'Repositories that need a hand' "$RUNNER_TEMP/found" 'Each line says what to do.' "$all"
+          [ "$all" = true ]
 
   look:
     needs: [ci, changes, repositories]
