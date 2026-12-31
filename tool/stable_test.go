@@ -154,7 +154,7 @@ func newShelf(t *testing.T) shelf {
 	s.git("config", "user.email", "t@example.com")
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	bin := t.TempDir()
-	stub := "#!/bin/sh\necho \"$*\" >>\"" + bin + "/calls\"\ncase \"$*\" in\n*head_sha=*) echo \"${WHOLE-8 9}\" ;;\n*runs/8/jobs*) echo failure ;;\n*runs/9/jobs*) echo \"${ALL-success}\" ;;\n*ci.yaml/runs*) echo \"${NIGHT-7 $(date -u +%FT%TZ)}\" ;;\n*runs/7/jobs*) echo \"${JOBS-success success}\" ;;\napi*) echo \"${CHECKS-success}\" ;;\nattestation*) exit \"${PROOF-0}\" ;;\nesac\n"
+	stub := "#!/bin/sh\necho \"$*\" >>\"" + bin + "/calls\"\ncase \"$*\" in\n*head_sha=*) echo \"${WHOLE-8 9}\" ;;\n*runs/8/jobs*) echo failure ;;\n*runs/9/jobs*) echo \"${ALL-success}\" ;;\n*ci.yaml/runs*) echo \"${NIGHT-7 $(date -u +%FT%TZ)}\" ;;\n*runs/7/jobs*) echo \"${JOBS-success success success}\" ;;\napi*) echo \"${CHECKS-success}\" ;;\nattestation*) exit \"${PROOF-0}\" ;;\nesac\n"
 	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(stub), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -235,6 +235,26 @@ func TestReleaseLooksForTestPartsInWhatItShips(t *testing.T) {
 	}
 }
 
+func TestReleaseTakesImagesThatBuildOnEachOther(t *testing.T) {
+	const own = "ghcr.io/escarcelle/trial-base:dev"
+	files := []string{
+		"go.mod", root, "Dockerfile", "1", "images/base/Dockerfile", "FROM alpine\n", "images/build/Dockerfile", "FROM " + own + "\n",
+		"docker-bake.hcl", "contexts = { \"" + own + "\" = \"target:base\" }\n",
+	}
+	s := newShelf(t)
+	s.commit(files...)
+	s.git("tag", "v1.0.0-dev.1")
+	if err := s.release("v1.0.0"); err != nil {
+		t.Errorf("an image of the same commit was taken for a test version: %v", err)
+	}
+	s = newShelf(t)
+	s.commit(append(files, "images/build/Dockerfile", "FROM "+own+"\nCOPY --from=ghcr.io/escarcelle/other-base:dev /a /a\n")...)
+	s.git("tag", "v1.0.0-dev.1")
+	if err := s.release("v1.0.0"); err == nil || !strings.HasPrefix(err.Error(), "images/build/Dockerfile names a test version of ours: ghcr.io/escarcelle/other-base:dev") {
+		t.Errorf("a test image of another repository: %v", err)
+	}
+}
+
 func TestReleaseRefusesBeforeItMakesAnything(t *testing.T) {
 	for name, spoil := range map[string]func(shelf){
 		"red checks":        func(s shelf) { s.t.Setenv("CHECKS", "failure") },
@@ -243,8 +263,8 @@ func TestReleaseRefusesBeforeItMakesAnything(t *testing.T) {
 		"no run of all":     func(s shelf) { s.t.Setenv("WHOLE", "") },
 		"a bad run of all":  func(s shelf) { s.t.Setenv("ALL", "failure") },
 		"one that runs yet": func(s shelf) { s.t.Setenv("ALL", "null") },
-		"a bad night":       func(s shelf) { s.t.Setenv("JOBS", "success failure") },
-		"half a night":      func(s shelf) { s.t.Setenv("JOBS", "success") },
+		"a bad night":       func(s shelf) { s.t.Setenv("JOBS", "success success success failure") },
+		"half a night":      func(s shelf) { s.t.Setenv("JOBS", "success success") },
 		"no night for days": func(s shelf) {
 			s.t.Setenv("NIGHT", "7 "+time.Now().Add(-49*time.Hour).UTC().Format(time.RFC3339))
 		},
