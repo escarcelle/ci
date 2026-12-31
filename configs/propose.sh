@@ -15,8 +15,10 @@ fail() {
   echo "::error::$*"
   exit 1
 }
-# shellcheck disable=SC2016 # Markdown. In `code` neither a name nor a number becomes a message or a link.
-code() { tr '\n\r`' "  '" | cut -c1-1500 | sed 's/^ *//; s/ *$//; s/.*/`&`/'; }
+# In code neither a name nor a number becomes a message or a link. LC_ALL: else the marks
+# close before a byte that is no text.
+# shellcheck disable=SC2016 # Markdown
+code() { tr '\n\r`' "  '" | cut -c1-1500 | LC_ALL=C sed 's/^ *//; s/ *$//; s/.*/`&`/'; }
 
 work=$(mktemp -d)
 # A link could lead to the key of this job.

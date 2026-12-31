@@ -59,6 +59,10 @@ g -C "$root/seed" fetch -q && git -C "$root/seed" switch -q data/refresh-5 && g 
 echo last >"$p/files/data/a.txt"
 is 'nor of one that somebody worked on' "$(propose 6 '["data/a.txt"]') $(branches)" '0 said data/refresh-5 data/refresh-6 dev'
 git -C "$root/remote" branch -q -D data/refresh-5
+printf 'a \xff @b\n' >"$p/body.md"
+propose 6 '["data/a.txt"]' >/dev/null
+# shellcheck disable=SC2016 # Markdown
+is 'a byte that is no text does not end the marks' "$(LC_ALL=C grep -c $'`a \xff @b` This' "$root/issue")" 1
 cat >"$p/notices.json" <<'JSON'
 [{"title": "A rule `x` of @them", "body": "See #3\nhttps://evil", "upstream": "Some/One", "from": "0123456789012345678901234567890123456789", "to": "9876543210987654321098765432109876543210"},
  {"title": "Another", "body": "y", "upstream": "Some/One/../../x", "from": "0123456789012345678901234567890123456789", "to": "9876543210987654321098765432109876543210"}]
