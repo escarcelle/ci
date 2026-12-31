@@ -87,9 +87,9 @@ by_hand() {
 }
 
 image() {
-  local more=
+  local more= name
   grep -q $'\trefs/tags/v' tags || return 0
-  if has docker-bake.hcl; then more=$(get contents/docker-bake.hcl -H 'Accept: application/vnd.github.raw' | sed -nE 's/^target "([^"]+)".*/-\1/p'); fi
+  if has docker-bake.hcl; then more=$(get contents/images --jq '.[] | select(.type == "dir") | "-\(.name)"'); fi
   for name in "" $more; do fetch "$repository$name" || return 1; done
 }
 
