@@ -19,7 +19,8 @@ import (
 
 // days says what a night does beside the full check: the fuzz tests and the search for
 // passwords once a week, the links and the mutation tests once a month. Run 0 stands for one started by hand
-// and does it all.
+// and does it all. The web packages with mutation tests are named each night, because one
+// that is too large for a night goes on in the next.
 func days(r *repo, repository string, run int64, out io.Writer) error {
 	week, month := true, true
 	if run != 0 {
@@ -51,8 +52,46 @@ func days(r *repo, repository string, run int64, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(out, "week=%t\nfuzz=%s\nlinks=%t\nmutants=%s\n", week, fuzz, month, mutants)
+	packages, err := r.stryker()
+	if err != nil {
+		return err
+	}
+	stryker, err := json.Marshal(packages)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "week=%t\nfuzz=%s\nlinks=%t\nmutants=%s\nstryker=%s\n", week, fuzz, month, mutants, stryker)
 	return err
+}
+
+var (
+	strykerSettings = regexp.MustCompile(`(^|/)stryker\.config\.[a-z]+$`)
+	without         = regexp.MustCompile(`"weekly"\s*:\s*false`)
+)
+
+// stryker names the first job of each web package with settings for Stryker. One with a
+// stryker.weekly.json that says {"weekly": false} does without.
+func (r *repo) stryker() ([]leg, error) {
+	packages := []leg{}
+	for _, f := range r.files {
+		dir := path.Dir(f)
+		if !strykerSettings.MatchString(f) || sample.MatchString(f) || slices.ContainsFunc(packages, func(l leg) bool { return l.Dir == dir }) {
+			continue
+		}
+		if b, err := r.read(path.Join(dir, "stryker.weekly.json")); err == nil && without.Match(b) {
+			continue
+		}
+		p, err := r.webPackage(dir)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", f, err)
+		}
+		legs := p.legs(dir)
+		if len(legs) == 0 {
+			return nil, fmt.Errorf("%s has no package.json with scripts beside it", f)
+		}
+		packages = append(packages, legs[0])
+	}
+	return packages, nil
 }
 
 // mutation is one job that changes a module, without the files that Without matches.

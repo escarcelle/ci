@@ -33,6 +33,7 @@ jobs:
       fuzz: ${{ steps.days.outputs.fuzz }}
       links: ${{ steps.days.outputs.links }}
       mutants: ${{ steps.days.outputs.mutants }}
+      stryker: ${{ steps.days.outputs.stryker }}
       image: ${{ steps.image.outputs.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -244,6 +245,117 @@ jobs:
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: bash "$CONFIGS/mutants.sh" "$RUNNER_TEMP/found"
 
+  # The same for each web package that brings Stryker and its settings along, with one job
+  # for each, however large it is: what it cannot finish in a night the next one does.
+  stryker:
+    needs: days
+    if: needs.days.outputs.stryker != '[]'
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        part: ${{ fromJSON(needs.days.outputs.stryker) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      saved: ${{ steps.run.outputs.saved }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.part.dir }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: citool
+        uses: $/actions/citool
+      - id: kept
+        env:
+          BY_HAND: ${{ github.event_name == 'workflow_dispatch' }}
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+          DIR: ${{ matrix.part.dir }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "until=$(($(date +%s) + 19800))" >>"$GITHUB_OUTPUT" # 25 minutes before GitHub ends the job
+          bash "$CONFIGS/stryker.sh" fetch "$DIR" "$RUNNER_TEMP/kept"
+          cat "$RUNNER_TEMP/kept/state.json" 2>/dev/null || echo 'nothing is kept'
+          bash "$CONFIGS/stryker.sh" due "$RUNNER_TEMP/kept" || { echo 'it is not due'; exit 0; }
+          echo "go=stryker-${DIR//\//+}" >>"$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.kept.outputs.go
+        with:
+          node-version: ${{ matrix.part.node }}
+      - if: steps.kept.outputs.go
+        run: npm ci --ignore-scripts
+      # Chromium alone: a change is noticed in any browser.
+      - if: steps.kept.outputs.go && contains(matrix.part.browsers, 'chromium')
+        run: npx --no-install playwright install chromium
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.kept.outputs.go && matrix.part.server != ''
+        with:
+          go-version: stable
+          cache: false
+      - if: steps.kept.outputs.go && matrix.part.server != ''
+        env:
+          GOTOOLCHAIN: auto
+          SERVER: ${{ matrix.part.server }}
+          TAGS: ${{ matrix.part.serverTags }}
+        run: go build -C "$SERVER" -tags "$TAGS" -o "$RUNNER_TEMP/server" .
+      - name: Mutation tests (Stryker)
+        id: run
+        if: steps.kept.outputs.go
+        env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+          CPLIEGER_BROWSERS: ${{ matrix.part.browsers && 'chromium' }}
+          SSE_FIXTURE: ${{ matrix.part.server && format('{0}/server', runner.temp) }}
+          UNTIL: ${{ steps.kept.outputs.until }}
+        run: bash "$CONFIGS/stryker.sh" run "$RUNNER_TEMP/kept" "$UNTIL"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.run.outputs.saved }}
+        with:
+          name: ${{ steps.kept.outputs.go }}
+          path: ${{ runner.temp }}/kept
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 90
+
+  # One issue and one badge for all web packages, beside those for Go code.
+  stryker-score:
+    needs: [days, stryker]
+    if: ${{ !cancelled() && needs.stryker.outputs.saved }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: score
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+    steps:
+      - id: citool
+        uses: $/actions/citool
+      - env:
+          BADGE: mutation-ts.json
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          MARK: '`// Stryker disable next-line <kind>: <reason>` above its line'
+          PARTS: ${{ needs.days.outputs.stryker }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: Changes that no test of the web pages notices
+        run: |
+          mkdir "$RUNNER_TEMP/found"
+          while read -r dir; do
+            kept=$(mktemp -d)
+            bash "$CONFIGS/stryker.sh" fetch "$dir" "$kept"
+            [ -f "$kept/kept.json" ] || { echo "::notice::$dir has no results yet, and the issue is about all of them"; exit 0; }
+            bash "$CONFIGS/stryker.sh" report "$dir" "$kept" >"$(mktemp "$RUNNER_TEMP/found/XXXXXX.json")"
+          done < <(jq -r '.[].dir' <<<"$PARTS")
+          bash "$CONFIGS/mutants.sh" "$RUNNER_TEMP/found"
+
   # A publication runs after the merge, when nobody watches any more. The newest one of
   # dev, of the patches and of the stable versions has to have ended well, for the
   # repository as a whole and for each module with numbers of its own.
@@ -406,7 +518,7 @@ jobs:
         run: mkdir -p "$RUNNER_TEMP/found" && bash "$CONFIGS/renew.sh" "$RUNNER_TEMP/found" "$KNOWN"
 
   tell:
-    needs: [days, fuzz, history, links, mutants, score, published, timed, image, renew]
+    needs: [days, fuzz, history, links, mutants, score, stryker, stryker-score, published, timed, image, renew]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -473,7 +585,7 @@ jobs:
             | if .value.result == "success" then empty
               elif .key == "fuzz" and .value.result == "skipped" and $days.outputs.week == "true" then empty # due, and no fuzz tests
               elif .key == "mutants" and .value.result == "skipped" and $days.outputs.links == "true" then empty # due, and no Go
-              elif .value.result != "skipped" or ($days.result != "success" and (.key | IN("fuzz", "history", "links", "mutants", "image"))) then "\($line)\(.value.result) in \(env.RUN)"
+              elif .value.result != "skipped" or ($days.result != "success" and (.key | IN("fuzz", "history", "links", "mutants", "stryker", "image"))) then "\($line)\(.value.result) in \(env.RUN)"
               else $issue[0].body // "" | split("\n")[] | select(startswith($line)) end' <<<"$RESULTS" >"$RUNNER_TEMP/bad"
           if [ ! -s "$RUNNER_TEMP/bad" ]; then
             [ -z "$open" ] || gh issue close "$open" --comment "Good again: $RUN"
