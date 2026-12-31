@@ -9,7 +9,11 @@ import (
 const scripts = `"scripts": {"typecheck": "tsc", "lint:eslint": "eslint .", "lint:fix": "eslint . --fix", "test": "vitest --run"}`
 
 func jobs(legs ...string) string {
-	return "modules=[]\nsystems=[]\nweb=[" + strings.Join(legs, ",") + "]\nimage=false\nshell=false\nalerts=false\ntexts=false\n"
+	unused := "[]"
+	if len(legs) > 0 {
+		unused = `["."]`
+	}
+	return "modules=[]\nsystems=[]\nweb=[" + strings.Join(legs, ",") + "]\nunused=" + unused + "\nimage=false\nshell=false\nalerts=false\ntexts=false\n"
 }
 
 func job(dir, node, shard string, checks bool, browsers, server, tags string) string {
