@@ -8,11 +8,17 @@ set -euo pipefail
 image=$1 tested=${2:-}
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/again.sh"
-why=$(mktemp)
-ask() { docker buildx imagetools inspect "$image:$name" --format '{{.Manifest.Digest}}' 2>>"$why"; }
+why=$(mktemp) missing=$(mktemp)
+ask() {
+  docker buildx imagetools inspect "$image:$name" --format '{{.Manifest.Digest}}' 2>"$why" || {
+    ! grep -qi 'not found' "$why" || echo "$name" >>"$missing"
+    cat "$why" >&2
+    return 1
+  }
+}
 for name in $VERSION $FROM; do
   ! jq -e --arg name "$name" 'any(.[]; . == $name)' <<<"$TAGS" >/dev/null || continue
-  : >"$why"
+  : >"$missing"
   if found=$(again ask); then
     again gh attestation verify "oci://$image@$found" --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA" \
       --signer-workflow escarcelle/ci/.github/workflows/publish.yaml >&2
@@ -23,9 +29,7 @@ for name in $VERSION $FROM; do
     tested=$found
     break
   fi
-  [ "$(grep -ci 'not found' "$why")" = 3 ] || {
-    cat "$why" >&2
-    exit 1
-  }
+  # Only when each of the three answers says so, it is not there.
+  [ "$(wc -l <"$missing")" = 3 ] || exit 1
 done
 bash "$(dirname "$0")/number.sh" "$image" "${tested:?no image was built}" "$VERSION"

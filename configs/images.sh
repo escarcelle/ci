@@ -34,7 +34,9 @@ one=$(jq -r '[.target | to_entries[] | select((.value.platforms // [] | sort) !=
 [ -z "$one" ] || refuse "These targets are not made for both kinds of machine, platforms = [\"linux/amd64\", \"linux/arm64\"]: $one"
 # An image of this repository that is not letter for letter one of the contexts would come in as it
 # was published last, without a word. The Dockerfile at the top has no contexts.
-own() { sed '/^[[:space:]]*#/d' "$1" | grep -oE "${image//./\\.}[-:@][^[:space:]\"']*"; }
+own() {
+  sed '/^[[:space:]]*#/d' "$1" | grep -oE "${image//./\\.}([-:@][^[:space:]\"',]*)?(\$|[[:space:]\"',])" | sed "s/[[:space:]\"',]\$//"
+}
 loose=$({
   while read -r name; do
     own "images/$name/Dockerfile" \

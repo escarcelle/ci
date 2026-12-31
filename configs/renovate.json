@@ -183,7 +183,7 @@
       "description": "What an image in images/ builds on is made from the same commit. With a digest behind its name the published one would come in its place.",
       "matchFileNames": ["images/*/Dockerfile"],
       "matchPackageNames": ["ghcr.io/escarcelle/**"],
-      "matchCurrentValue": "dev",
+      "matchCurrentValue": "/^dev$/",
       "enabled": false
     },
     {

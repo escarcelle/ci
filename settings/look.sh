@@ -90,7 +90,7 @@ image() {
   local more="" name
   grep -q $'\trefs/tags/v' tags || return 0
   if has docker-bake.hcl; then
-    more=$(get 'git/trees/HEAD?recursive=1' --jq '.tree[].path | capture("^images/(?<name>[^/]+)/Dockerfile$") | "-\(.name)"')
+    more=$(get 'git/trees/HEAD?recursive=1' --jq '.tree[] | select(.type == "blob").path | capture("^images/(?<name>[^/]+)/Dockerfile$") | "-\(.name)"')
   fi
   for name in "" $more; do fetch "$repository$name" || return 1; done
 }

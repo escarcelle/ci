@@ -20,6 +20,7 @@ case "$*" in
   'buildx bake --file docker-bake.hcl --load '*) echo "${*:6}" >"$ROOT/built" ;;
   'run --rm --entrypoint true '*) [ "$5" != "${DEAD:-}" ] ;;
   'buildx imagetools inspect '*)
+    [ ! -s "$ROOT/twice" ] || { rm "$ROOT/twice" && printf 'not found\nnot found\n' >&2 && exit 1; }
     [ ! -s "$ROOT/fails" ] || { sed -i 1d "$ROOT/fails" && echo '503 Service Unavailable' >&2 && exit 1; }
     [ ! -s "$ROOT/lacks" ] || { sed -i 1d "$ROOT/lacks" && echo "$4: not found" >&2 && exit 1; }
     f=$ROOT/${4##*/}; if [ -f "$f" ]; then cat "$f"; else echo "${WHY:-$4: not found}" >&2; exit 1; fi ;;
@@ -75,6 +76,9 @@ is 'nor one below another image' "$(printf 'from ghcr.io/o/r-base:dev AS a\nCOPY
 printf '# as in ghcr.io/o/r-host:dev\nFROM ghcr.io/o/r-base:dev\n' >images/build/Dockerfile
 echo 'FROM ghcr.io/o/r-base:dev' >Dockerfile
 is 'nor for the image at the top' "$(said build)" 'No context'
+echo 'FROM ghcr.io/o/r' >Dockerfile
+is 'also without a version, which is the newest stable one' "$(said build)" 'No context'
+printf 'FROM alpine\nRUN --mount=type=bind,from=ghcr.io/o/r-base:dev,source=/a true\n' >images/build/Dockerfile
 echo 'FROM ghcr.io/o/reader:dev' >Dockerfile
 is 'another repository is none of this' "$(images plan | grep -c names)" 1
 is 'and an image that does not start' "$(DEAD=r-host:test images build | grep -o 'image host does not')" 'image host does not'
@@ -100,6 +104,8 @@ rm "$root/r:v1.0.0"
 is 'and a registry that does not answer stops it' "$(WHY='503 Service Unavailable' choose sha256:new)" ''
 printf '503\n503\n' >"$root/fails"
 is 'also when only its last answer is "not found"' "$(choose sha256:new)" ''
+echo 1 >"$root/twice" && echo 1 >"$root/fails"
+is 'and an answer that says it twice counts once' "$(choose sha256:new)" ''
 is 'and so does no image at all' "$(choose)" ''
 
 [ "$failures" = 0 ] || { echo "$failures failed" && exit 1; }
