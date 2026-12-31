@@ -53,8 +53,13 @@ found dev-arm64 stay 'CVE-1 zlib'
 is 'the same hole again says nothing new' "$(night true)" 'changed 7'
 found dev-arm64 stay 'CVE-1 zlib'
 found latest-amd64 stay 'CVE-2 golang.org/x/net'
-is 'another one is said' "$(night true)" $'changed 7\nsaid - [CVE-2](https://osv.dev/vulnerability/CVE-2) in `golang.org/x/net`, in `:latest` for amd64'
-is 'a night that broke off closes nothing' "$(night false)" ''
+is 'another one is said' "$(night true)" $'said - [CVE-2](https://osv.dev/vulnerability/CVE-2) in `golang.org/x/net`, in `:latest` for amd64\nchanged 7'
+is 'a night that broke off closes nothing' "$(night false)" 'changed 7'
+found dev-arm64 stay 'CVE-3 musl'
+is 'half a night only adds' "$(night false)" $'said - [CVE-3](https://osv.dev/vulnerability/CVE-3) in `musl`, in `:dev` for arm64\nchanged 7'
+is 'and forgets none' "$(grep -c '^- ' "$root/issue")" 3
 is 'a good night closes it' "$(night true)" 'closed 7'
+found dev-amd64 branch 'main -f x=y'
+is 'no other branch is built' "$(night true)" ''
 
 [ "$failures" = 0 ] || { echo "$failures failed" && exit 1; }

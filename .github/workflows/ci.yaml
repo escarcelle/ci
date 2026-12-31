@@ -72,16 +72,17 @@ jobs:
           while read -r repository; do
             gh api --paginate "repos/$repository/actions/workflows?per_page=100" --jq '.workflows[]' >workflows
             jq -r 'select(.state == "disabled_inactivity") | "\(.html_url) is switched off. The button on that page switches it on again."' workflows
-            since=$(jq -r 'select(.path == ".github/workflows/ci.yaml" and .state == "active") | .created_at' workflows)
-            if [ -n "$since" ] && there "repos/$repository/contents/.github/workflows/ci.yaml"; then
-              night=$(gh api "repos/$repository/actions/workflows/ci.yaml/runs?event=schedule&per_page=1" --jq '.workflow_runs[0].created_at // empty')
-              [ $(($(date +%s) - $(date -d "${night:-$since}" +%s))) -lt $((60 * 3600)) ] \
+            if there "repos/$repository/contents/.github/workflows/ci.yaml"; then
+              # A run that GitHub refused to start is in the list too.
+              night=$(gh api "repos/$repository/actions/workflows/ci.yaml/runs?event=schedule&per_page=20" --jq '[.workflow_runs[] | select(.conclusion != "startup_failure")][0].created_at // empty')
+              [ -n "$night" ] || night=$(gh api "repos/$repository/commits?path=.github/workflows/ci.yaml&per_page=1" --jq '.[0].commit.committer.date')
+              [ $(($(date +%s) - $(date -d "$night" +%s))) -lt $((60 * 3600)) ] \
                 || echo "https://github.com/$repository/actions/workflows/ci.yaml has not run by itself for 60 hours. Read what GitHub says on that page."
             fi
             if there "repos/$repository/contents/Dockerfile" && [ "$(gh api "repos/$repository/git/matching-refs/tags/v" --jq length)" != 0 ]; then
               token=$(curl -sS --retry 5 "https://ghcr.io/token?scope=repository:$repository:pull" | jq -r '.token // ""')
               code=$(curl -sS --retry 5 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" -H 'Accept: application/vnd.oci.image.index.v1+json' "https://ghcr.io/v2/$repository/manifests/dev")
-              [ "$code" = 200 ] || echo "ghcr.io/$repository:dev cannot be fetched without a sign-in ($code). A new image is private until somebody makes it public: https://github.com/orgs/$OWNER/packages/container/${repository#*/}/settings"
+              [ "$code" = 200 ] || echo "ghcr.io/$repository:dev cannot be fetched without a sign-in ($code). Either there is none yet, or it is private, as each new one is until somebody makes it public: https://github.com/orgs/$OWNER/packages/container/${repository#*/}/settings"
             fi
           done <repositories >wrong
           echo "looked at $(wc -l <repositories) repositories"
