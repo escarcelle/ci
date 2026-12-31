@@ -515,3 +515,28 @@ jobs:
           # Asked now, because a newer version can have come while this one was repaired.
           latest=$("$CITOOL" latest "$VERSION")
           gh release edit "$VERSION" --draft=false --latest="$latest"
+
+  # The merge queue starts this for most versions, so GitHub writes to nobody when it fails.
+  # A run that had nothing to publish says nothing about a version that broke off before.
+  tell:
+    needs: [plan, image, try, packages, closed, publish, programs, offer]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - id: citool
+        uses: $/actions/citool
+      - env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          WORK: ${{ needs.plan.outputs.work == 'true' }}
+        run: |
+          jq -r 'to_entries[] | select(.value.result | IN("success", "skipped") | not) | "- \(.key): \(.value.result)"' <<<"$NEEDS" >"$RUNNER_TEMP/failed"
+          bash "$CONFIGS/issue.sh" "No version came out of $GITHUB_REF_NAME" "$RUNNER_TEMP/failed" \
+            'Repair what the run names, or start its failed jobs again.' "$WORK"
