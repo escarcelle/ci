@@ -98,11 +98,17 @@ group "default" {
   targets = ["base", "build"]
 }
 
+target "both" {
+  platforms = ["linux/amd64", "linux/arm64"]
+}
+
 target "base" {
+  inherits   = ["both"]
   dockerfile = "images/base/Dockerfile"
 }
 
 target "build" {
+  inherits   = ["both"]
   dockerfile = "images/build/Dockerfile"
   contexts   = { "ghcr.io/escarcelle/<repository>-base:dev" = "target:base" }
 }

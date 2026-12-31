@@ -30,6 +30,8 @@ all=$(bake --print 2>/dev/null) || {
 }
 differ=$(LC_ALL=C comm -3 <(awk '{ print $1, "images/" $1 "/Dockerfile" }' <<<"$folders") <(jq -r '.target | to_entries[] | "\(.key) \(.value.dockerfile)"' <<<"$all" | LC_ALL=C sort))
 [ -z "$differ" ] || refuse "The folders in images/ and the targets of the default group differ (left: the folder, right: the target): $(paste -sd' ' <<<"$differ")"
+one=$(jq -r '[.target | to_entries[] | select((.value.platforms // [] | sort) != ["linux/amd64", "linux/arm64"]).key] | join(" ")' <<<"$all")
+[ -z "$one" ] || refuse "These targets are not made for both kinds of machine, platforms = [\"linux/amd64\", \"linux/arm64\"]: $one"
 # A name that is not letter for letter one of the contexts would bring an older image without a word.
 loose=$(while read -r name; do
   sed -nE 's/^FROM +(--[^ ]+ +)*([^ ]+).*/\2/p' "images/$name/Dockerfile" | grep "^$image-" \
@@ -42,7 +44,6 @@ rows=$(jq -ce --arg image "$image" --arg run "$GITHUB_RUN_ID" '
   | def parents($t): [$all[$t].contexts // {} | to_entries[] | select(.value | startswith("target:")) | {name: .key, target: .value[7:]}];
     def depth($t): [parents($t)[] | depth(.target) + 1] | max // 0;
     [$all | keys[] | {name: ., depth: depth(.), set: ([
-      "*.platform=linux/amd64", "*.platform=linux/arm64",
       "*.args.PKG_REFRESH=\($run)",
       (. as $t | parents($t)[] | "\($t).contexts.\(.name)=docker-image://\($image)-\(.target):run-\($run)")] | join("\n"))}]' <<<"$all")
 jq -e 'all(.[]; .depth < 3)' <<<"$rows" >/dev/null || refuse 'More than three images build on each other, and the publication has three steps'
@@ -50,7 +51,7 @@ jq -e 'all(.[]; .depth < 3)' <<<"$rows" >/dev/null || refuse 'More than three im
 case $1 in
   build)
     mapfile -t tags < <(jq -r --arg r "$repository" '.[] | "--set=\(.name).tags=\($r)-\(.name):test"' <<<"$rows")
-    bake --load "${tags[@]}" >&2
+    bake --load --set="*.platform=linux/$(dpkg --print-architecture)" "${tags[@]}" >&2
     for name in $folders; do
       docker run --rm --entrypoint true "$repository-$name:test" >&2 || refuse "The image $name does not start with the program \`true\`"
     done
