@@ -69,9 +69,9 @@ Each night runs the full check again and looks at what is published. What it fin
 
 - **The image**, `:dev` and `:latest`, for amd64 and arm64: a new version comes out when a new build closes a serious hole, or after seven days when a package in it has changed. A serious hole that a new build does not close is an issue. All of them stand in the tab "Security" of the repository too.
 - **The publications** and the timed workflows a repository has of its own: the newest run of each has to have ended well.
-- **On one day of the week** the fuzz tests and passwords in old commits, **on one day of the month** broken links and the mutation tests.
+- **What takes long** has a day of its own, see [What runs on some days only](#what-runs-on-some-days-only).
 
-This repository looks at all public ones from outside, with `settings/look.sh`, and keeps one issue, "Repositories that need a hand". It names a rule that is missing or was changed, a `ci.yaml` that does not check every request, nights that no longer run, a search of GitHub or the reports in private that are off, an image nobody can fetch without a sign-in, a stable version without a page, a "Used by" that counts the wrong package, and a repository without a description, topics, a licence or a README. A repository with the topic `sandbox` is left out, and one whose description begins with "Throwaway" needs neither topics nor the right "Used by".
+This repository looks at all public ones from outside, with `settings/look.sh`, and keeps one issue, "Repositories that need a hand". It names a rule that is missing or was changed, a `ci.yaml` that does not check every request, nights that no longer run, a search of GitHub or the reports in private that are off, an image nobody can fetch without a sign-in, a stable version without a page, a "Used by" that counts the wrong package, a second program for updates, and a repository without a description, topics, the right licence, a `compose.yaml` beside its `Dockerfile`, or a README with the note on AI, the disclaimer and the licence at its end. Started by an owner, it also looks at how requests are merged and at the switches only they see. A repository with the topic `sandbox` is left out, and one whose description begins with "Throwaway" needs none of the papers.
 
 ## What is published
 
@@ -194,3 +194,13 @@ Each repository has days of its own, which come from its name. A night that GitH
 gh attestation verify oci://ghcr.io/escarcelle/<repository>:v1.2.0 --repo escarcelle/<repository> --signer-workflow escarcelle/ci/.github/workflows/publish.yaml
 gh attestation verify <program> --repo escarcelle/<repository> --signer-workflow escarcelle/ci/.github/workflows/publish.yaml
 ```
+
+## Disclaimer
+
+This project is built with care and follows security best practices, but it is intended for personal / self-hosted use. No guarantees of fitness for production environments. Use at your own risk.
+
+This project was built with AI assistance. The human maintainer defines architecture, supervises implementation, and makes all final decisions.
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).

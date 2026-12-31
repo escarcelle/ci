@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # look.sh <organisation> [<repository>]: looks at each public repository from outside, or at one,
-# and prints a line for whatever needs a hand. It sees what everybody sees. What only an owner
-# sees, apply.sh sets again: how requests are merged, who may go around a rule, whether Actions
-# and the search for keys are on. It ends with an error when it could not look at all of them,
-# after the lines of the others.
+# and prints a line for whatever needs a hand. It sees what everybody sees. Started by an owner
+# it also looks at what only an owner sees: how requests are merged, who may go around a rule,
+# whether Actions and the search for keys are on. It ends with an error when it could not look
+# at all of them, after the lines of the others.
 set -euo pipefail
 owner=$1 repository=${2:-} here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 cd "$(mktemp -d)"
@@ -19,13 +19,14 @@ rules() {
   : >have
   while read -r id; do get "rulesets/$id" >>have; done <ids
   for file in "$here"/*.json; do
-    # GitHub adds settings of its own. Those of the file have to be there as they are.
+    # GitHub adds settings of its own. Those of the file have to be there as they are, but
+    # for the number of whoever may go around a rule, which it does not tell for the owners.
     jq -s --slurpfile want "$file" '
       def fits($w):
         if $w | type == "object" then . as $h | all($w | keys[]; . as $k | $h[$k] | fits($w[$k]))
         elif $w | type == "array" then . as $h | type == "array" and length == ($w | length) and all($w[]; . as $x | any($h[]; fits($x)))
         else . == $w end;
-      ($want[0] | del(.bypass_actors)) as $want | any(.[]; fits($want))' have >same
+      (if any(has("bypass_actors")) then $want[0] | del(.bypass_actors[].actor_id) else $want[0] | del(.bypass_actors) end) as $want | any(.[]; fits($want))' have >same
     [ "$(cat same)" = true ] || say "the rule \"$(jq -r .name "$file")\" is missing or was changed. \`settings/apply.sh $repository\` sets it again"
   done
   jq -r .name "$here"/*.json >ours
@@ -98,12 +99,63 @@ used() {
   fi
 }
 
+# The words every README of ours ends with, and what else a repository carries for people.
+papers() {
+  local want
+  get contents/README.md -H 'Accept: application/vnd.github.raw' >readme
+  tr -s '[:space:]' ' ' <readme >words
+  grep -qF 'This project was built with AI assistance. The human maintainer defines architecture, supervises implementation, and makes all final decisions.' words \
+    || say 'its README does not say that it was built with AI assistance. Copy the sentence of another one'
+  # The repository with the texts for all others is no program.
+  if [ "$repository" != .github ]; then
+    grep -qF 'it is intended for personal / self-hosted use. No guarantees of fitness for production environments. Use at your own risk.' words \
+      || say 'its README does not say what it is meant for. Copy the section "Disclaimer" of another one'
+    [ "$(grep '^## ' readme | tail -1 | tr -d '\r')" = '## License' ] || say 'the last section of its README is not "License"'
+  fi
+  case $repository in
+    senechal | senechal-kiro) want=MPL-2.0 ;;
+    forge-scout | manade | plex-exporter | plex-language-sync | potence | seadex-scout | tocsin) want=GPL-3.0 ;;
+    grelot | marotte | subflux) want=AGPL-3.0 ;;
+    *) want=Apache-2.0 ;;
+  esac
+  [ "$(jq -r '.license.spdx_id // "none"' about)" = "$want" ] || say "GitHub finds the licence $(jq -r '.license.spdx_id // "none"' about) in it, and it should be $want"
+  ! has Dockerfile || has compose.yaml || say 'it has no compose.yaml, the example for people who run its image'
+}
+
+# Two files that make work: one asks a person to read each request, also those of Renovate, and
+# one starts a second program beside Renovate.
+robots() {
+  get git/trees/HEAD:.github --jq '.tree[].path' >dotgithub 2>why || grep -q 'HTTP 404' why
+  if grep -qxE 'dependabot\.ya?ml' dotgithub; then say 'its .github/dependabot.yml starts a second program for updates beside Renovate. Take it out'; fi
+  for file in .github/CODEOWNERS CODEOWNERS docs/CODEOWNERS; do
+    get "contents/$file" -H 'Accept: application/vnd.github.raw' >codeowners 2>why || { grep -q 'HTTP 404' why && continue; }
+    if sed 's/#.*//' codeowners | awk '$1 == "*" { last = $0 } END { exit last !~ /@/ }'; then say "its $file asks somebody to read every request, also those of Renovate"; fi
+    break
+  done
+}
+
+# Only an owner gets these answers.
+switches() {
+  [ "$(jq 'has("allow_squash_merge")' about)" = true ] || return 0
+  [ "$(jq -c '[.allow_squash_merge, .allow_merge_commit, .allow_rebase_merge, .allow_auto_merge, .delete_branch_on_merge, .squash_merge_commit_title, .squash_merge_commit_message]' about)" = '[true,false,false,true,true,"PR_TITLE","PR_BODY"]' ] \
+    || say "requests are merged in another way than elsewhere. \`settings/apply.sh $repository\` sets it again"
+  [ "$(jq -c '.security_and_analysis | [.secret_scanning.status, .secret_scanning_push_protection.status, .dependabot_security_updates.status]' about)" = '["enabled","enabled","disabled"]' ] \
+    || say "the search for keys is off, or GitHub opens updates beside Renovate. \`settings/apply.sh $repository\` sets it again"
+  get actions/permissions >actions
+  [ "$(jq .enabled actions)" = true ] || say "Actions is off. \`settings/apply.sh $repository\` switches it on"
+  get actions/permissions/workflow >token
+  [ "$(jq -c '[.default_workflow_permissions, .can_approve_pull_request_reviews]' token)" = '["read",false]' ] || say 'a job may write or approve requests without saying so, see the settings of Actions'
+  get vulnerability-alerts --silent 2>why || { grep -q 'HTTP 404' why && say "GitHub does not tell known holes in what it uses. \`settings/apply.sh $repository\` switches it on"; }
+}
+
 look() {
   local topics
   repository=$1
   get '' >about
   # A place where the tests of a program make and break things on purpose.
   [ "$(jq '.topics | index("sandbox")' about)" = null ] || return 0
+  [ "$(jq -c '[.has_issues, .has_wiki, .has_projects, .has_discussions]' about)" = '[true,false,false,false]' ] \
+    || say "it has a wiki, projects or discussions, or no issues. \`settings/apply.sh $repository\` sets it as elsewhere"
   [ "$(jq -r .default_branch about)" = dev ] || say "people see the branch \`$(jq -r .default_branch about)\` first, and not \`dev\`"
   get private-vulnerability-reporting >reports
   [ "$(jq .enabled reports)" = true ] || say "nobody can report a hole in private. \`settings/apply.sh $repository\` switches it on"
@@ -114,12 +166,13 @@ look() {
   versions
   get git/trees/HEAD --jq '.tree[].path' >files
   ! has Dockerfile || image
-  [ "$(jq -r '.license.spdx_id // "NOASSERTION"' about)" != NOASSERTION ] || say 'GitHub finds no licence in it'
-  has README.md || say 'it has no README.md'
+  robots
+  switches
   case $(jq -r '.description // ""' about) in
     Throwaway*) return ;; # nobody is to find it
     '') say 'it has no description' ;;
   esac
+  if has README.md; then papers; else say 'it has no README.md'; fi
   topics=$(jq '.topics | length' about)
   # Nobody looks for a repository whose name begins with a point.
   if [ "${repository#.}" = "$repository" ] && { [ "$topics" -lt 5 ] || [ "$topics" -gt 10 ]; }; then
