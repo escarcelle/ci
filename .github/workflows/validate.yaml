@@ -64,8 +64,18 @@ jobs:
           if [ -n "$BASE" ] && git diff --quiet "$BASE...HEAD" -- "${files[@]}" .github/workflows; then exit 0; fi
           docker run --rm -v "$PWD:/repo:ro" -w /repo "$RENOVATE" renovate-config-validator --strict --no-global "${files[@]}"
       # settings/apply.sh turns on what GitHub needs for it.
+      # GitHub sometimes answers that this took too long, so it is asked twice.
       - name: Known holes in what the request brings (dependency review)
+        id: review
         if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.repository.private }}
+        continue-on-error: true
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+      - if: ${{ !cancelled() && steps.review.outcome == 'failure' }}
+        run: sleep 30
+      - name: Known holes, asked again
+        if: ${{ !cancelled() && steps.review.outcome == 'failure' }}
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
