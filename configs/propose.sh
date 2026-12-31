@@ -47,10 +47,11 @@ if [ -s "$work/changes" ]; then
     git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -F "$work/message"
     git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push -q origin "$branch"
   fi
-  slug=$GITHUB_REPOSITORY
-  # shellcheck disable=SC2016 # Markdown, and a command for somebody else's shell
-  printf -- '- New data: `%s`, [see what changes](%s/%s/compare/%s...%s). This opens the request: `gh pr create -R %s --base %s --head %s --title "%s" --body "$(gh api repos/%s/commits/%s --jq ".commit.message | sub(\"[^\\n]*\\n*\"; \"\")")"`\n' \
-    "$title" "$GITHUB_SERVER_URL" "$slug" "$GITHUB_REF_NAME" "$branch" "$slug" "$GITHUB_REF_NAME" "$branch" "$title" "$slug" "$branch" >>"$work/lines"
+  # The command is for somebody else's shell, in any folder.
+  at=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY
+  cat >>"$work/lines" <<EOF
+- New data: \`$title\`, [see what changes]($at/compare/$GITHUB_REF_NAME...$branch). This opens the request: \`gh pr create -R $GITHUB_REPOSITORY --base $GITHUB_REF_NAME --head $branch --title "$title" --body "\$(gh api repos/$GITHUB_REPOSITORY/commits/$branch --jq '.commit.message | split("\n\n")[1:] | join("\n\n")')"\`
+EOF
 fi
 # An older proposal that nobody opened is out of date.
 for old in $(git for-each-ref --format='%(refname:lstrip=3)' 'refs/remotes/origin/data/refresh-*'); do
