@@ -458,16 +458,22 @@ func (r *repo) nextTag(p part, start string) (tag, error) {
 // again, even when it does not count any more.
 func (r *repo) free(n tag) (tag, error) {
 	for _, t := range r.taken {
-		if t.prefix != n.prefix || t.v != n.v {
-			continue
+		if t.prefix == n.prefix && t.v == n.v {
+			n.dev = max(n.dev, t.dev)
 		}
-		if r.old[t.name] && t.dev == 0 {
-			return n, fmt.Errorf("%s is out already, under the name before this one: rename it and what follows it to legacy/%s and so on", t, t)
-		}
-		n.dev = max(n.dev, t.dev)
 	}
 	n.dev++
-	return n, nil
+	return n, r.inTheWay(n)
+}
+
+// inTheWay names a stable version of an earlier name whose number n would need.
+func (r *repo) inTheWay(n tag) error {
+	for _, t := range r.taken {
+		if r.old[t.name] && t.prefix == n.prefix && t.v == n.v && t.dev == 0 {
+			return fmt.Errorf("%s is out already, under the name before this one: rename it and what follows it to legacy/%s and so on", t, t)
+		}
+	}
+	return nil
 }
 
 // pathMajor is N of a module path that ends in /vN, 0 without one.

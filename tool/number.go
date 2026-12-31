@@ -204,7 +204,7 @@ func (r *repo) nextPatch(p part, t tag, anew bool) (n tag, made bool, err error)
 	}
 	if len(files) > 0 || anew {
 		last.v[2]++
-		return last, false, nil
+		return last, false, r.inTheWay(last)
 	}
 	here, err := r.here()
 	if err != nil || last.v[2] == 0 || !slices.Contains(here, last) {

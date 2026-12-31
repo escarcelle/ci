@@ -274,6 +274,14 @@ func TestAnOldNumberInTheWayIsNamed(t *testing.T) {
 	h.git("tag", "legacy/v1.0.0", "v1.0.0")
 	h.git("tag", "-d", "v1.0.0")
 	h.want(numbers(`["v1.0.0-dev.1"]`, ""), "number", dev)
+
+	h.git("tag", "v1.0.1", "v3.0.0")
+	h.git("tag", "v1.0.0")
+	h.commit("go.sum", "1")
+	_, err = h.run("number", r10)
+	if err == nil || !strings.Contains(err.Error(), "to legacy/v1.0.1") {
+		t.Errorf("a patch whose number is taken: %v", err)
+	}
 }
 
 func TestAModuleNobodyOutsideCanUseGetsNoNumber(t *testing.T) {

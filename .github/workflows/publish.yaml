@@ -483,27 +483,25 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: programs
-          path: programs
+          path: ${{ runner.temp }}/programs
+      - id: citool
+        uses: $/actions/citool
       - name: Sign where they come from
         id: proof
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: programs/*
+          subject-path: ${{ runner.temp }}/programs/*
       - name: Put them on the release page and show it
         env:
+          CITOOL: ${{ steps.citool.outputs.bin }}
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           PROOF: ${{ steps.proof.outputs.bundle-path }}
           VERSION: ${{ needs.publish.outputs.programs }}
         run: |
           [ "$(gh release view "$VERSION" --json isDraft --jq .isDraft)" = true ] || { echo 'it is shown already'; exit 0; }
-          cp "$PROOF" programs/attestation-programs.jsonl
-          gh release upload "$VERSION" --clobber programs/*
+          cp "$PROOF" "$RUNNER_TEMP/programs/attestation-programs.jsonl"
+          gh release upload "$VERSION" --clobber "$RUNNER_TEMP"/programs/*
           # Asked now, because a newer version can have come while this one was repaired.
-          newest=$VERSION
-          for shown in $(gh release list --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName | select(test("^v[0-9]"))'); do
-            # Not a version from before the repository came here.
-            git show "$shown:NOTICE" | grep -Fxq "https://github.com/$GITHUB_REPOSITORY" || continue
-            newest=$(printf '%s\n' "$newest" "$shown" | sort -V | tail -1)
-          done
-          gh release edit "$VERSION" --draft=false --latest="$([ "$newest" = "$VERSION" ] && echo true || echo false)"
+          latest=$("$CITOOL" number "$GITHUB_REF" | sed -n 's/^latest=//p')
+          gh release edit "$VERSION" --draft=false --latest="${latest:?}"
