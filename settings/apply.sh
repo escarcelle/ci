@@ -30,16 +30,18 @@ done
 branch=$(gh api "repos/$repo/git/matching-refs/heads/dev" --jq '.[] | select(.ref == "refs/heads/dev") | "dev"')
 gh api -X PATCH "repos/$repo" ${branch:+-f "default_branch=$branch"} -F allow_auto_merge=true -F delete_branch_on_merge=true \
   -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false \
-  -F has_issues=true -F has_wiki=false -F has_projects=false -F has_discussions=false \
+  -F has_issues=true -F has_wiki=false -F has_projects=false -F has_discussions=false -F allow_update_branch=false -F web_commit_signoff_required=false \
   -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY --jq '"set up \(.full_name)"'
-# Off since before the move, so that nothing ran under the old rules.
-gh api -X PUT "repos/$repo/actions/permissions" -F enabled=true --silent
 if [ "$(gh api "repos/$repo" --jq .visibility)" = public ]; then
   gh api -X PUT "repos/$repo/vulnerability-alerts" # with the dependency graph, which dependency review reads
   gh api -X PUT "repos/$repo/private-vulnerability-reporting"
   gh api -X PATCH "repos/$repo" --silent --input - <<'JSON'
 {"security_and_analysis": {"secret_scanning": {"status": "enabled"}, "secret_scanning_push_protection": {"status": "enabled"}, "dependabot_security_updates": {"status": "disabled"}}}
 JSON
+fi
+# Off since before the move, so that nothing ran under the old rules.
+gh api -X PUT "repos/$repo/actions/permissions" -F enabled=true --silent
+if [ "$(gh api "repos/$repo" --jq .visibility)" = public ]; then
   # Last, because GitHub refuses it while it is still being set up.
   gh api -X PATCH "repos/$repo/code-scanning/default-setup" -f state=configured -f query_suite=extended --silent
   echo "GitHub's own searches are on"

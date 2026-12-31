@@ -11,6 +11,9 @@ cd "$(mktemp -d)"
 say() { echo "- [$repository](https://github.com/$owner/$repository): $*"; }
 get() { gh api "repos/$owner/$repository${1:+/$1}" "${@:2}"; }
 has() { grep -qxF -- "$1" files; }
+there() { # <path>: is there such a thing? Another answer than yes or no ends the look
+  get "$1" --silent 2>why || { grep -q 'HTTP 404' why || { cat why >&2 && exit 1; } && return 1; }
+}
 hours() { echo $((($(date +%s) - $(date -d "$1" +%s)) / 3600)); }
 
 rules() {
@@ -37,17 +40,21 @@ rules() {
 }
 
 nights() {
-  local night url
+  local night url pin
   get 'actions/workflows?per_page=100' --paginate --jq '.workflows[]' >workflows
   jq -r 'select(.state == "disabled_inactivity") | .html_url' workflows >off
   while read -r url; do say "GitHub switched timed runs off. The button on that page switches them on again: $url"; done <off
-  get git/trees/HEAD:.github/workflows --jq '.tree[].path' >flows 2>why || grep -q 'HTTP 404' why
+  get git/trees/HEAD:.github/workflows --jq '.tree[].path' >flows 2>why || grep -q 'HTTP 404' why || { cat why >&2 && return 1; }
   if ! grep -qx ci.yaml flows; then
     say 'nothing is checked in it, because it has no .github/workflows/ci.yaml'
   else
     get contents/.github/workflows/ci.yaml -H 'Accept: application/vnd.github.raw' >ci
     if ! grep -qE 'uses: (escarcelle/ci|\$)/\.github/workflows/validate\.yaml' ci || ! grep -qE '^  pull_request:' ci || ! grep -qE '^  merge_group:' ci || grep -qE '^ +paths' ci; then
       say 'its .github/workflows/ci.yaml does not check every request, and again in the merge queue. Copy the one of trial-app'
+    fi
+    pin=$(sed -nE 's#.*uses: escarcelle/ci/\.github/workflows/validate\.yaml@([0-9a-f]{40}).*#\1#p' ci | head -1)
+    if [ -n "$pin" ] && [ "$(hours "$(gh api "repos/escarcelle/ci/commits/$pin" --jq .commit.committer.date)")" -gt $((21 * 24)) ]; then
+      say 'the version of ci it uses is more than three weeks old. Renovate raises it each week, so look at its requests'
     fi
     # A run that GitHub refused to start is in the list too.
     night=$(get 'actions/workflows/ci.yaml/runs?event=schedule&per_page=20' --jq '[.workflow_runs[] | select(.conclusion != "startup_failure")][0].created_at // empty')
@@ -63,10 +70,19 @@ versions() {
   git ls-remote --tags --refs "https://github.com/$owner/$repository" >tags
   sed -nE 's#^[0-9a-f]+\trefs/tags/((.*/)?v[0-9]+\.[0-9]+\.[0-9]+)$#\1#p' tags | sed '/^legacy\//d' >stable
   [ -s stable ] || return 0
-  get 'releases?per_page=100' --paginate --jq '.[].tag_name' >pages
+  get 'releases?per_page=100' --paginate --jq '.[] | "\(.tag_name)\t\(.author.login)"' >releases
+  cut -f1 releases >pages
   while read -r tag; do
     grep -qxF -- "$tag" pages || say "the stable version \`$tag\` has no page"
   done <stable
+}
+
+by_hand() {
+  local tag
+  tag=$(sort -V stable | tail -1)
+  if [ -n "$tag" ] && grep -qxF -- "$tag" pages && ! grep -qxF -- "$tag"$'\tgithub-actions[bot]' releases; then
+    say "the page of its newest stable version \`$tag\` was not made by the CI, so nobody knows what was checked"
+  fi
 }
 
 image() {
@@ -101,7 +117,6 @@ used() {
 
 # The words every README of ours ends with, and what else a repository carries for people.
 papers() {
-  local want
   get contents/README.md -H 'Accept: application/vnd.github.raw' >readme
   tr -s '[:space:]' ' ' <readme >words
   grep -qF 'This project was built with AI assistance. The human maintainer defines architecture, supervises implementation, and makes all final decisions.' words \
@@ -112,6 +127,10 @@ papers() {
       || say 'its README does not say what it is meant for. Copy the section "Disclaimer" of another one'
     [ "$(grep '^## ' readme | tail -1 | tr -d '\r')" = '## License' ] || say 'the last section of its README is not "License"'
   fi
+}
+
+licence() {
+  local want
   case $repository in
     senechal | senechal-kiro) want=MPL-2.0 ;;
     forge-scout | manade | plex-exporter | plex-language-sync | potence | seadex-scout | tocsin) want=GPL-3.0 ;;
@@ -119,25 +138,24 @@ papers() {
     *) want=Apache-2.0 ;;
   esac
   [ "$(jq -r '.license.spdx_id // "none"' about)" = "$want" ] || say "GitHub finds the licence $(jq -r '.license.spdx_id // "none"' about) in it, and it should be $want"
-  ! has Dockerfile || has compose.yaml || say 'it has no compose.yaml, the example for people who run its image'
 }
 
 # Two files that make work: one asks a person to read each request, also those of Renovate, and
 # one starts a second program beside Renovate.
 robots() {
-  get git/trees/HEAD:.github --jq '.tree[].path' >dotgithub 2>why || grep -q 'HTTP 404' why
+  local file
+  get git/trees/HEAD:.github --jq '.tree[].path' >dotgithub 2>why || grep -q 'HTTP 404' why || { cat why >&2 && return 1; }
   if grep -qxE 'dependabot\.ya?ml' dotgithub; then say 'its .github/dependabot.yml starts a second program for updates beside Renovate. Take it out'; fi
-  for file in .github/CODEOWNERS CODEOWNERS docs/CODEOWNERS; do
-    get "contents/$file" -H 'Accept: application/vnd.github.raw' >codeowners 2>why || { grep -q 'HTTP 404' why && continue; }
-    if sed 's/#.*//' codeowners | awk '$1 == "*" { last = $0 } END { exit last !~ /@/ }'; then say "its $file asks somebody to read every request, also those of Renovate"; fi
-    break
-  done
+  # GitHub reads the first of the places it can lie in.
+  if grep -qx CODEOWNERS dotgithub; then file=.github/CODEOWNERS; elif has CODEOWNERS; then file=CODEOWNERS; else return 0; fi
+  get "contents/$file" -H 'Accept: application/vnd.github.raw' >codeowners
+  if sed 's/#.*//' codeowners | awk '$1 == "*" { last = $0 } END { exit last !~ /@/ }'; then say "its $file asks somebody to read every request, also those of Renovate"; fi
 }
 
 # Only an owner gets these answers.
 switches() {
   [ "$(jq 'has("allow_squash_merge")' about)" = true ] || return 0
-  [ "$(jq -c '[.allow_squash_merge, .allow_merge_commit, .allow_rebase_merge, .allow_auto_merge, .delete_branch_on_merge, .squash_merge_commit_title, .squash_merge_commit_message]' about)" = '[true,false,false,true,true,"PR_TITLE","PR_BODY"]' ] \
+  [ "$(jq -c '[.allow_squash_merge, .allow_merge_commit, .allow_rebase_merge, .allow_auto_merge, .delete_branch_on_merge, .squash_merge_commit_title, .squash_merge_commit_message, .allow_update_branch, .web_commit_signoff_required]' about)" = '[true,false,false,true,true,"PR_TITLE","PR_BODY",false,false]' ] \
     || say "requests are merged in another way than elsewhere. \`settings/apply.sh $repository\` sets it again"
   [ "$(jq -c '.security_and_analysis | [.secret_scanning.status, .secret_scanning_push_protection.status, .dependabot_security_updates.status]' about)" = '["enabled","enabled","disabled"]' ] \
     || say "the search for keys is off, or GitHub opens updates beside Renovate. \`settings/apply.sh $repository\` sets it again"
@@ -145,7 +163,7 @@ switches() {
   [ "$(jq .enabled actions)" = true ] || say "Actions is off. \`settings/apply.sh $repository\` switches it on"
   get actions/permissions/workflow >token
   [ "$(jq -c '[.default_workflow_permissions, .can_approve_pull_request_reviews]' token)" = '["read",false]' ] || say 'a job may write or approve requests without saying so, see the settings of Actions'
-  get vulnerability-alerts --silent 2>why || { grep -q 'HTTP 404' why && say "GitHub does not tell known holes in what it uses. \`settings/apply.sh $repository\` switches it on"; }
+  there vulnerability-alerts || say "GitHub does not tell known holes in what it uses. \`settings/apply.sh $repository\` switches it on"
 }
 
 look() {
@@ -166,13 +184,17 @@ look() {
   versions
   get git/trees/HEAD --jq '.tree[].path' >files
   ! has Dockerfile || image
+  has README.md || say 'it has no README.md'
+  licence
   robots
   switches
   case $(jq -r '.description // ""' about) in
     Throwaway*) return ;; # nobody is to find it
     '') say 'it has no description' ;;
   esac
-  if has README.md; then papers; else say 'it has no README.md'; fi
+  ! has README.md || papers
+  ! has Dockerfile || has compose.yaml || say 'it has no compose.yaml, the example for people who run its image'
+  by_hand
   topics=$(jq '.topics | length' about)
   # Nobody looks for a repository whose name begins with a point.
   if [ "${repository#.}" = "$repository" ] && { [ "$topics" -lt 5 ] || [ "$topics" -gt 10 ]; }; then
