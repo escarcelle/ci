@@ -1,0 +1,45 @@
+# Data that others keep, such as a list of known passwords, is renewed by a program of the
+# repository. It runs in a job without any right and leaves a proposal in an artifact. This
+# puts the proposal on a branch, without running anything of it, and says so in an issue.
+# A person opens the request: no job may, and then its checks run as for every other.
+name: Propose new data
+
+on:
+  workflow_call:
+    inputs:
+      paths:
+        description: The files that a proposal may change, one on each line.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  propose:
+    # Anybody can shape what a run for a request leaves behind.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: propose
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: citool
+        uses: $/actions/citool
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: community-data-refresh
+          path: ${{ runner.temp }}/proposal
+      - env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          PATHS: ${{ inputs.paths }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash "$CONFIGS/propose.sh" "$RUNNER_TEMP/proposal"
