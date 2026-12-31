@@ -78,14 +78,15 @@ func (r *repo) webPackage(dir string) (webPackage, error) {
 	if !slices.Contains(r.files, path.Join(dir, lockFile)) {
 		return p, errors.New("a package needs its package-lock.json beside it")
 	}
-	styles := slices.ContainsFunc(r.files, func(f string) bool {
-		return strings.HasSuffix(f, ".css") && (dir == "." || strings.HasPrefix(f, dir+"/"))
+	return p, p.complete(func(suffix string) bool {
+		return slices.ContainsFunc(r.files, func(f string) bool {
+			return strings.HasSuffix(f, suffix) && !sample.MatchString(f) && (dir == "." || strings.HasPrefix(f, dir+"/"))
+		})
 	})
-	return p, p.complete(styles)
 }
 
 // complete refuses a package of which a check would be missing without a word.
-func (p webPackage) complete(styles bool) error {
+func (p webPackage) complete(has func(suffix string) bool) error {
 	names := slices.Collect(maps.Keys(p.Scripts))
 	lint := func(s string) bool {
 		return p.Scripts[s] != "" && (s == "lint" || strings.HasPrefix(s, "lint:") && s != "lint:fix")
@@ -95,8 +96,11 @@ func (p webPackage) complete(styles bool) error {
 		return errors.New(`cplieger.browsers, cplieger.vitestShards, sseFixture and sseFixtureTags are called ci.browsers, ci.shards, ci.server and ci.serverTags here`)
 	case p.Scripts["typecheck"] == "" || p.Scripts["test"] == "" || !slices.ContainsFunc(names, lint):
 		return errors.New("a package needs the scripts typecheck, lint and test")
-	case styles && !slices.ContainsFunc(names, func(s string) bool { return lint(s) && strings.Contains(p.Scripts[s], "stylelint") }):
-		return errors.New("it has stylesheets, and no lint script runs stylelint over them")
+	}
+	for suffix, program := range map[string]string{".css": "stylelint", ".html": "html-validate"} {
+		if has(suffix) && !slices.ContainsFunc(names, func(s string) bool { return lint(s) && strings.Contains(p.Scripts[s], program) }) {
+			return fmt.Errorf("it has %s files, and no lint script runs %s over them", suffix, program)
+		}
 	}
 	return p.settings()
 }
