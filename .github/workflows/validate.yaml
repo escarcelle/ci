@@ -375,6 +375,14 @@ jobs:
       - id: scan
         if: ${{ !cancelled() && matrix.leg.checks }}
         uses: $/actions/scan
+      - name: What npm would publish
+        if: ${{ !cancelled() && matrix.leg.checks }}
+        env:
+          FUNCTIONS: ${{ steps.scan.outputs.functions }}
+        run: |
+          jq -e '.name and (.private | not)' package.json >/dev/null || exit 0
+          bash "$(dirname "$FUNCTIONS")/pack.sh" "$RUNNER_TEMP/packed"
+          tar -tzf "$RUNNER_TEMP/packed/package.tgz"
       - name: Licences that would bind this code (GPL and the like)
         if: ${{ !cancelled() && matrix.leg.checks }}
         env:

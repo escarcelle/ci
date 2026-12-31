@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,15 +16,17 @@ const (
 	noticeFile  = "NOTICE"
 	licenceFile = "LICENSE"
 	packageJSON = "package.json"
+	lockFile    = "package-lock.json"
 )
 
 // house names what breaks a rule that holds in every repository of ours: the form of the
-// NOTICE, the licence beside each package that is published, no version in the wrong place
-// of a page, and no generated file that nothing generates any more.
+// NOTICE, the licence beside each package that is published, the address npm finds its
+// source by, no version in the wrong place of a page, and no generated file that nothing generates any more.
 func house(r *repo, repository, base string, out io.Writer) error {
 	var faults []string
 	for _, find := range []func() ([]string, error){
 		func() ([]string, error) { return r.notice(repository) }, r.copies, r.orphans,
+		func() ([]string, error) { return r.origins(repository), nil },
 		func() ([]string, error) { return r.pages(base) },
 	} {
 		found, err := find()
@@ -66,10 +67,7 @@ func (r *repo) notice(repository string) ([]string, error) {
 // copies compares the licence and the notice of each package below the root with those at
 // the root: who loads the package gets only its own folder.
 func (r *repo) copies() ([]string, error) {
-	folders, err := r.packages()
-	if err != nil {
-		return nil, err
-	}
+	folders := r.packages()
 	var faults []string
 	for _, name := range []string{licenceFile, noticeFile} {
 		root, err := r.read(name)
@@ -90,36 +88,16 @@ func (r *repo) copies() ([]string, error) {
 	return faults, nil
 }
 
-// packages are the folders below the root that are published: Go modules, and npm
-// packages with a name that are not private.
-func (r *repo) packages() ([]string, error) {
-	var dirs []string
+// packages are the folders below the root that are published: Go modules and npm packages.
+func (r *repo) packages() []string {
+	dirs := r.npmFolders()
 	for _, p := range r.parts {
-		if p.Dir != "." && p.published() {
+		if p.published() {
 			dirs = append(dirs, p.Dir)
 		}
 	}
-	for _, f := range r.files {
-		if path.Base(f) != packageJSON || !strings.Contains(f, "/") || sample.MatchString(f) {
-			continue
-		}
-		b, err := r.read(f)
-		if err != nil {
-			return nil, err
-		}
-		var p struct {
-			Name    string
-			Private bool
-		}
-		if err := json.Unmarshal(b, &p); err != nil {
-			return nil, fmt.Errorf("%s: %w", f, err)
-		}
-		if p.Name != "" && !p.Private {
-			dirs = append(dirs, path.Dir(f))
-		}
-	}
 	slices.Sort(dirs)
-	return slices.Compact(dirs), nil
+	return slices.DeleteFunc(slices.Compact(dirs), func(dir string) bool { return dir == "." })
 }
 
 var (

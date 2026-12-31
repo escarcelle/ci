@@ -23,8 +23,20 @@ func TestHouseNamesEachBrokenRule(t *testing.T) {
 			files: []string{"sub/go.mod", nested, "sub/a.go", "package sub", "sub/NOTICE", "another"},
 			want:  []string{"sub/LICENSE", "sub/NOTICE"},
 		},
-		"a module that is only a tool":  {files: []string{"sub/go.mod", "module tool\n", "sub/a.go", "package main"}},
-		"a web package without copies":  {files: []string{"web/package.json", `{"name": "@o/r"}`}, want: []string{"web/LICENSE", "web/NOTICE"}},
+		"a module that is only a tool": {files: []string{"sub/go.mod", "module tool\n", "sub/a.go", "package main"}},
+		"a web package without copies": {
+			files: []string{"web/package.json", `{"name": "@o/r", "repository": {"url": "git+https://github.com/o/r.git", "directory": "web"}}`},
+			want:  []string{"web/LICENSE", "web/NOTICE"},
+		},
+		"web packages npm would refuse": {
+			files: []string{
+				"package.json", lib,
+				"a/package.json", `{"name": "@o/a", "repository": "github:o/r"}`, "a/LICENSE", "L", "a/NOTICE", goodNotice,
+				"b/package.json", `{"name": "@o/b", "repository": {"url": "git+https://github.com/o/r.git"}}`, "b/LICENSE", "L", "b/NOTICE", goodNotice,
+				"c/package.json", `{"name": "c", "repository": {"url": "git+https://github.com/o/r.git", "directory": "c"}}`, "c/LICENSE", "L", "c/NOTICE", goodNotice,
+			},
+			want: []string{"a/package.json", "b/package.json", "c/package.json"},
+		},
 		"web packages nobody publishes": {files: []string{"web/package.json", `{"name": "x", "private": true}`, "testdata/package.json", `{"name": "y"}`}},
 		"pages with a version for a title": {
 			files: []string{

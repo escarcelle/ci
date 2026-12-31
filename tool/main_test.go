@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +18,7 @@ type history struct {
 
 func newHistory(t *testing.T) history {
 	t.Helper()
+	npmHas(t, http.StatusNotFound)
 	h := history{t, t.TempDir()}
 	h.git("init", "-q", "-b", "dev")
 	return h
@@ -76,9 +78,10 @@ func numbers(tags, image string) string {
 	return "tags=" + tags + "\nimage=" + image + "\nnames=" + names + "\nfrom=\nstable=\nprevious=\nlatest=false\n" + work(tags, image, "", "")
 }
 
-// work is the end of every answer: is an image to be built, is there anything to do.
+// work is the end of every answer: no package for npm, is an image to be built, is there
+// anything to do.
 func work(tags, image, from, stable string) string {
-	return fmt.Sprintf("build=%t\nwork=%t\n", image != "" && from == "", tags != "[]" || image != "" || stable != "")
+	return fmt.Sprintf("packages=[]\nbuild=%t\nwork=%t\n", image != "" && from == "", tags != "[]" || image != "" || stable != "")
 }
 
 const (

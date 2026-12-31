@@ -103,6 +103,7 @@ func (r *repo) ready(t tag, p part, from, repository, commit string) error {
 		func() error { return r.absent(t) },
 		func() error { return r.noTestParts(p) },
 		func() error { return addressed(p.Module, repository) },
+		func() error { return r.known(p, t) },
 		func() error { return green(repository, commit) },
 		func() error { return proven(repository, from, commit) },
 		func() error { return scanned(repository, from) },
@@ -135,7 +136,7 @@ var testPart = regexp.MustCompile(`(go\.escarcelle\.dev/|@escarcelle/|ghcr\.io/e
 // noTestParts refuses a stable version that is made with a test version of ours.
 func (r *repo) noTestParts(p part) error {
 	for _, f := range r.files {
-		if notDependency(f) || !r.ships(f) || !p.Image && r.owner(f).Dir != p.Dir {
+		if notDependency(f) || !r.ships(f) || !p.Image && !r.holds(p, f) {
 			continue
 		}
 		b, err := os.ReadFile(path.Join(r.dir, f))

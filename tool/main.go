@@ -70,23 +70,27 @@ type repo struct {
 	dir   string
 	files []string
 	parts []part
+	npm   map[string]npmPackage // by folder
 	tags  []tag
 }
 
 // part is a directory that gets versions of its own: a Go module, the root with
-// its image, or a whole repository that has neither, as ci itself.
+// its image, an npm package, or a whole repository that has none of them at the top,
+// as ci itself.
 type part struct {
-	Dir    string
-	Module string // empty without a go.mod
-	Code   bool   // false for a go.mod that only keeps a folder out of the module around it
-	Image  bool
-	Whole  bool
+	Dir     string
+	Module  string // empty without a go.mod
+	Code    bool   // false for a go.mod that only keeps a folder out of the module around it
+	Image   bool
+	Package bool
+	Whole   bool
 }
 
-// published is false for a tool of the repository, a module whose path has no dot.
-func (p part) published() bool {
-	return p.Image || p.Whole || p.Code && strings.Contains(p.Module, ".")
-}
+// published is false for a tool of the repository.
+func (p part) published() bool { return p.Image || p.Whole || p.Package || p.library() }
+
+// library is a Go module others can ask for. That of a tool has a path without a dot.
+func (p part) library() bool { return p.Code && strings.Contains(p.Module, ".") }
 
 func (p part) prefix() string {
 	if p.Dir == "." {
@@ -127,8 +131,8 @@ func load(dir string) (*repo, error) {
 	} else if image {
 		r.parts = append(r.parts, part{Dir: ".", Image: true})
 	}
-	if !slices.ContainsFunc(r.parts, part.published) {
-		r.parts = append(r.parts, part{Dir: ".", Whole: true})
+	if packErr := r.loadPackages(); packErr != nil {
+		return nil, packErr
 	}
 	r.tags, err = r.versions()
 	return r, err
@@ -295,10 +299,12 @@ func (r *repo) modules() []string {
 	return dirs
 }
 
+var webTest = regexp.MustCompile(`\.test\.[cm]?[jt]s$`)
+
 // ships reports whether a change to f reaches somebody who uses the part. A text
 // does when a program carries it inside itself.
 func (r *repo) ships(f string) bool {
-	return !strings.HasPrefix(f, ".github/") && !strings.HasSuffix(f, "_test.go") &&
+	return !strings.HasPrefix(f, ".github/") && !strings.HasSuffix(f, "_test.go") && !webTest.MatchString(f) &&
 		!strings.Contains("/"+f, "/testdata/") && (!strings.HasSuffix(f, ".md") || r.embedded(f))
 }
 
@@ -349,9 +355,9 @@ func (r *repo) shipped(p part, last tag) ([]string, error) {
 	files, err := r.git("diff", "--name-only", "--no-renames", last.name, "HEAD")
 	return slices.DeleteFunc(files, func(f string) bool {
 		if p.Whole {
-			return !r.ships(strings.TrimPrefix(f, ".github/"))
+			return !r.ships(strings.TrimPrefix(f, ".github/")) || r.owner(f).Package
 		}
-		return !r.ships(f) || !p.Image && r.owner(f).Dir != p.Dir
+		return !r.ships(f) || !p.Image && (!r.holds(p, f) || r.onlyTools(last, f))
 	}), err
 }
 
