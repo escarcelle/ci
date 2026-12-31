@@ -93,6 +93,38 @@
       "minimumReleaseAge": "3 days"
     },
     {
+      "description": "Some downloads of a Dockerfile come from places that tell no checksum. The one below a line `# repin: dep=... url=...` is worked out anew in the same request, by the repository's own script. Without a script nothing happens. Whoever runs Renovate has to allow this command.",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["Dockerfile", "**/Dockerfile"],
+      "postUpgradeTasks": {
+        "commands": ["sh -c 'test ! -f scripts/repin-sha.sh || sh scripts/repin-sha.sh {{{depName}}} {{{newVersion}}}'"],
+        "fileFilters": ["Dockerfile", "**/Dockerfile"],
+        "executionMode": "update"
+      }
+    },
+    {
+      "description": "The licence texts of these two programs in Rust lie in the repository that builds them, and belong to one version. This takes the place of the rule above, so it does its work too.",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["BurntSushi/ripgrep", "pkolaczk/fclones"],
+      "postUpgradeTasks": {
+        "commands": [
+          "sh -c 'test ! -f scripts/repin-sha.sh || sh scripts/repin-sha.sh {{{depName}}} {{{newVersion}}}'",
+          "sh scripts/vendor-crate-licenses.sh"
+        ],
+        "fileFilters": ["Dockerfile", "**/Dockerfile", "licenses/crates/**"],
+        "executionMode": "update"
+      }
+    },
+    {
+      "description": "The drawings of Lucide lie in the repository that shows them, and come with their version.",
+      "matchPackageNames": ["lucide-static"],
+      "postUpgradeTasks": {
+        "commands": ["node scripts/sync-icons.mjs"],
+        "fileFilters": ["icons/svg/**", "icons/LICENSE-lucide"],
+        "executionMode": "update"
+      }
+    },
+    {
       "description": "Go itself comes at once: a new patch nearly always closes a hole, and the check for known holes is red until it is in.",
       "matchDatasources": ["golang-version"],
       "rangeStrategy": "bump",
