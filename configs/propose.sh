@@ -5,9 +5,10 @@
 # all of it is only text here:
 #   proposal.json  {"changes": [the files it changed]}, empty when nothing is new
 #   files/<file>   the new content of each
-#   title, body.md the title and the text of the request
+#   title, body.md the title of the request, and what is new
 #   notices.json   if there is one: what changed elsewhere and has to be looked at by a
-#                  person, a list of {title, body} with {upstream, from, to} for some
+#                  person, a list of {title, body}, for some with two commits of a
+#                  repository at GitHub: {upstream: owner/name, from, to}
 set -euo pipefail
 proposal=$1
 fail() {
@@ -18,6 +19,8 @@ fail() {
 code() { tr '\n\r`' "  '" | cut -c1-1500 | sed 's/^ *//; s/ *$//; s/.*/`&`/'; }
 
 work=$(mktemp -d)
+# A link could lead to the key of this job.
+[ -z "$(find "$proposal" ! -type f ! -type d)" ] || fail 'The proposal holds something else than files and folders'
 jq -r '.changes[]' "$proposal/proposal.json" >"$work/changes"
 while read -r file; do
   grep -qxF -- "$file" <<<"$PATHS" || fail "The proposal changes $(code <<<"$file"), which is not one of the files it may change"
@@ -25,6 +28,8 @@ while read -r file; do
 done <"$work/changes"
 
 git fetch -q origin '+refs/heads/data/refresh-*:refs/remotes/origin/data/refresh-*'
+earlier=$(git for-each-ref --format='%(refname:lstrip=3)' 'refs/remotes/origin/data/refresh-*' | grep -xE 'data/refresh-[0-9]+') || true
+bot='41898282+github-actions[bot]@users.noreply.github.com'
 branch=
 if [ -s "$work/changes" ]; then
   # Somebody copies it into a shell with the command of the issue.
@@ -36,33 +41,31 @@ if [ -s "$work/changes" ]; then
     git add -- "$file"
   done <"$work/changes"
   # The same proposal may wait since the last time.
-  for old in $(git for-each-ref --format='%(refname:lstrip=3)' 'refs/remotes/origin/data/refresh-*'); do
+  for old in $earlier; do
     [ "$(git rev-parse "origin/$old^{tree}")" != "$(git write-tree)" ] || branch=$old
   done
   if [ -z "$branch" ]; then
     branch=data/refresh-$GITHUB_RUN_NUMBER
-    # A character without width behind @ and #, so that the text names nobody and closes nothing.
-    { printf '%s\n\n' "$title" && cat "$proposal/body.md"; } | sed 's/[@#]/&\xe2\x80\x8b/g' >"$work/message"
     git switch -q -c "$branch"
-    git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -F "$work/message"
+    git -c user.name='github-actions[bot]' -c user.email="$bot" commit -q -m "$title" -m "Made by $RUN."
     git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push -q origin "$branch"
   fi
   # The command is for somebody else's shell, in any folder.
   at=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY
   cat >>"$work/lines" <<EOF
-- New data: \`$title\`, [see what changes]($at/compare/$GITHUB_REF_NAME...$branch). This opens the request: \`gh pr create -R $GITHUB_REPOSITORY --base $GITHUB_REF_NAME --head $branch --title "$title" --body "\$(gh api repos/$GITHUB_REPOSITORY/commits/$branch --jq '.commit.message | split("\n\n")[1:] | join("\n\n")')"\`
+- New data: \`$title\`, [see what changes]($at/compare/$GITHUB_REF_NAME...$branch). $(code <"$proposal/body.md") This opens the request: \`gh pr create -R $GITHUB_REPOSITORY --base $GITHUB_REF_NAME --head $branch --title "$title" --body "New data, on a branch that a run made."\`
 EOF
 fi
-# An older proposal that nobody opened is out of date.
-for old in $(git for-each-ref --format='%(refname:lstrip=3)' 'refs/remotes/origin/data/refresh-*'); do
-  [ "$old" != "$branch" ] || continue
-  [ "$(gh pr list --head "$old" --state open --json number --jq length)" != 0 ] || gh api -X DELETE "repos/{owner}/{repo}/git/refs/heads/$old"
-done
 if [ -f "$proposal/notices.json" ]; then
   jq -c '.[]' "$proposal/notices.json" | while read -r notice; do
-    printf -- '- To look at: %s. %s\n' "$(jq -r .title <<<"$notice" | code)" \
-      "$(jq -r 'if .from then "(\(.upstream), \(.from)...\(.to)) " else "" end + .body' <<<"$notice" | code)"
+    printf -- '- To look at: %s. %s%s\n' "$(jq -r .title <<<"$notice" | code)" "$(jq -r .body <<<"$notice" | code)" \
+      "$(jq -r 'select(.from) | "\(.upstream)/compare/\(.from)...\(.to)" | select(test("^[\\w.-]+/[\\w.-]+/compare/[0-9a-f]{40}[.]{3}[0-9a-f]{40}$")) | " The change: https://github.com/\(.)"' <<<"$notice")"
   done >>"$work/lines"
 fi
 touch "$work/lines"
 bash "$(dirname "$0")/issue.sh" 'New data from outside' "$work/lines" 'Nobody but a person can open a request here.'
+# An older proposal is out of date, but for one that somebody opened or worked on.
+for old in $earlier; do
+  [ "$old" != "$branch" ] && [ "$(git log -1 --format=%ae "origin/$old")" = "$bot" ] || continue
+  [ "$(gh pr list --head "$old" --state open --json number --jq length)" != 0 ] || gh api -X DELETE "repos/{owner}/{repo}/git/refs/heads/$old"
+done

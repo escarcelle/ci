@@ -207,7 +207,7 @@ Some repositories ship a copy of a list somebody else keeps, such as known passw
         internal/blocklist/common.txt
 ```
 
-New data comes on a branch `data/refresh-<number>`, and the issue "New data from outside" has the command that opens the request. A person does that, because no job may, and so its checks run as for every other request. A proposal that nobody opened is replaced by the next one. What is in the artifact stands at the top of `configs/propose.sh`.
+New data comes on a branch `data/refresh-<number>`, and the issue "New data from outside" has the command that opens the request. A person does that, because no job may, and so its checks run as for every other request. A proposal that nobody opened is replaced by the next one, but never one that somebody else has committed to. It works only in a run that the timetable or a person started. What is in the artifact stands at the top of `configs/propose.sh`.
 
 ## Check where a file comes from
 

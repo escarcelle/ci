@@ -17,6 +17,8 @@ permissions:
 
 jobs:
   propose:
+    # Anybody can shape what a run for a request leaves behind.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency: propose
