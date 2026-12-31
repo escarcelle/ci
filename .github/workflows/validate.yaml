@@ -706,7 +706,7 @@ jobs:
             now=ghcr.io/$GITHUB_REPOSITORY:dev
             [ "$image" = candidate ] || now=ghcr.io/$GITHUB_REPOSITORY_OWNER/${image%:test}:dev
             holes "$image" | tee "$RUNNER_TEMP/then"
-            again docker pull -q "$now" || { echo "there is no $now to compare with"; continue; }
+            again docker pull -q "$now" || { echo "$now cannot be fetched, so there is nothing to compare with"; continue; }
             holes "$now" >"$RUNNER_TEMP/now"
             LC_ALL=C comm -13 "$RUNNER_TEMP/now" "$RUNNER_TEMP/then" | sed "s|^|::warning title=This change brings a hole into $now::|"
           done

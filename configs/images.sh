@@ -32,12 +32,17 @@ differ=$(LC_ALL=C comm -3 <(awk '{ print $1, "images/" $1 "/Dockerfile" }' <<<"$
 [ -z "$differ" ] || refuse "The folders in images/ and the targets of the default group differ (left: the folder, right: the target): $(paste -sd' ' <<<"$differ")"
 one=$(jq -r '[.target | to_entries[] | select((.value.platforms // [] | sort) != ["linux/amd64", "linux/arm64"]).key] | join(" ")' <<<"$all")
 [ -z "$one" ] || refuse "These targets are not made for both kinds of machine, platforms = [\"linux/amd64\", \"linux/arm64\"]: $one"
-# A name that is not letter for letter one of the contexts would bring an older image without a word.
-loose=$(while read -r name; do
-  sed -nE 's/^FROM +(--[^ ]+ +)*([^ ]+).*/\2/p' "images/$name/Dockerfile" | grep "^$image-" \
-    | grep -vxFf <(jq -r --arg t "$name" '.target[$t].contexts // {} | to_entries[] | select(.value | startswith("target:")).key' <<<"$all") \
-    | sed "s|^|images/$name builds on |"
-done <<<"$folders") || true
+# An image of this repository that is not letter for letter one of the contexts would come in as it
+# was published last, without a word. The Dockerfile at the top has no contexts.
+own() { sed '/^[[:space:]]*#/d' "$1" | grep -oE "${image//./\\.}[-:@][^[:space:]\"']*"; }
+loose=$({
+  while read -r name; do
+    own "images/$name/Dockerfile" \
+      | grep -vxFf <(jq -r --arg t "$name" '.target[$t].contexts // {} | to_entries[] | select(.value | startswith("target:")).key' <<<"$all") \
+      | sed "s|^|images/$name takes |"
+  done <<<"$folders"
+  [ ! -f Dockerfile ] || own Dockerfile | sed 's|^|the Dockerfile at the top takes |'
+}) || true
 [ -z "$loose" ] || refuse "No context of its target has exactly this name: $(paste -sd, <<<"$loose")"
 rows=$(jq -ce --arg image "$image" --arg run "$GITHUB_RUN_ID" '
   .target as $all

@@ -20,6 +20,7 @@ case "$*" in
   'buildx bake --file docker-bake.hcl --load '*) echo "${*:6}" >"$ROOT/built" ;;
   'run --rm --entrypoint true '*) [ "$5" != "${DEAD:-}" ] ;;
   'buildx imagetools inspect '*)
+    [ ! -s "$ROOT/fails" ] || { sed -i 1d "$ROOT/fails" && echo '503 Service Unavailable' >&2 && exit 1; }
     [ ! -s "$ROOT/lacks" ] || { sed -i 1d "$ROOT/lacks" && echo "$4: not found" >&2 && exit 1; }
     f=$ROOT/${4##*/}; if [ -f "$f" ]; then cat "$f"; else echo "${WHY:-$4: not found}" >&2; exit 1; fi ;;
   *) exit 9 ;;
@@ -31,6 +32,7 @@ echo "asked $3"
 exit "${PROOF:-0}"
 STUB
 printf '#!/bin/sh\necho amd64\n' >"$root/bin/dpkg"
+printf '#!/bin/sh\n' >"$root/bin/sleep"
 chmod +x "$root/bin/"*
 export PATH=$root/bin:$PATH ROOT=$root GITHUB_REPOSITORY=o/r GITHUB_SHA=c1 GITHUB_RUN_ID=7
 work=$root/work && mkdir "$work" && cd "$work" || exit 1
@@ -69,24 +71,35 @@ cp "$root/good" "$root/bake.json"
 is 'and a name that is none of its contexts' "$(echo 'FROM --platform=x ghcr.io/o/r-base:dev@sha256:old AS a' >images/build/Dockerfile && said build)" 'No context'
 echo 'FROM ghcr.io/o/r-base:dev' >images/build/Dockerfile
 is 'but not the right one' "$(images plan | grep -c names)" 1
+is 'nor one below another image' "$(printf 'from ghcr.io/o/r-base:dev AS a\nCOPY --from=ghcr.io/o/r-host:dev /a /a\n' >images/build/Dockerfile && said build)" 'No context'
+printf '# as in ghcr.io/o/r-host:dev\nFROM ghcr.io/o/r-base:dev\n' >images/build/Dockerfile
+echo 'FROM ghcr.io/o/r-base:dev' >Dockerfile
+is 'nor for the image at the top' "$(said build)" 'No context'
+echo 'FROM ghcr.io/o/reader:dev' >Dockerfile
+is 'another repository is none of this' "$(images plan | grep -c names)" 1
 is 'and an image that does not start' "$(DEAD=r-host:test images build | grep -o 'image host does not')" 'image host does not'
 jq '.target.host.contexts = {"x": "target:browser"}' "$root/good" >"$root/bake.json"
 is 'four on top of each other are refused at once' "$(said build)" 'More than three'
 
 # shellcheck disable=SC2016 # for the stand-in
 cp "$configs/choose.sh" "$root/" && printf 'echo "numbered $2 as $3"\n' >"$root/number.sh"
-choose() { VERSION=${VERSION:-v1.0.0} FROM=${FROM:-} bash "$root/choose.sh" ghcr.io/o/r "$@" 2>/dev/null; }
+cp "$configs/again.sh" "$root/"
+choose() { TAGS=${TAGS:-[]} VERSION=${VERSION:-v1.0.0} FROM=${FROM:-} bash "$root/choose.sh" ghcr.io/o/r "$@" 2>/dev/null; }
 is 'a new version gets what was just built' "$(choose sha256:new)" 'numbered sha256:new as v1.0.0'
 echo sha256:test >"$root/r:v1.0.0-dev.3"
 is 'a stable one gets the image of its test version' "$(FROM=v1.0.0-dev.3 choose)" 'numbered sha256:test as v1.0.0'
 is 'but only when it was built here' "$(FROM=v1.0.0-dev.3 PROOF=1 choose)" ''
 echo sha256:old >"$root/r:v1.0.0"
 is 'a version keeps the image it has' "$(choose sha256:new)" sha256:old
+is 'but is not asked for one whose tag is still to be made' "$(TAGS='["sub/v1.0.0", "v1.0.0"]' choose sha256:new)" 'numbered sha256:new as v1.0.0'
+is 'the tag of another part says nothing' "$(TAGS='["sub/v1.0.0"]' choose sha256:new)" sha256:old
 printf '1\n2\n' >"$root/lacks"
 is 'also when a server of the registry does not have it yet' "$(choose sha256:new)" sha256:old
 is 'but not one that somebody else has put there' "$(PROOF=1 choose sha256:new)" ''
 rm "$root/r:v1.0.0"
 is 'and a registry that does not answer stops it' "$(WHY='503 Service Unavailable' choose sha256:new)" ''
+printf '503\n503\n' >"$root/fails"
+is 'also when only its last answer is "not found"' "$(choose sha256:new)" ''
 is 'and so does no image at all' "$(choose)" ''
 
 [ "$failures" = 0 ] || { echo "$failures failed" && exit 1; }

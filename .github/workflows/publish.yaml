@@ -245,7 +245,7 @@ jobs:
           docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
           again docker pull -q "$IMAGE:$BEFORE"
           # A version that has an image already keeps it, whatever was built since.
-          if docker pull -q "$IMAGE:$VERSION"; then NOW=:$VERSION; else again docker pull -q "$IMAGE$NOW"; fi
+          if again docker pull -q "$IMAGE:$VERSION"; then NOW=:$VERSION; else again docker pull -q "$IMAGE$NOW"; fi
           docker logout ghcr.io
           closed "$IMAGE:$BEFORE" "$IMAGE$NOW" | tee "$RUNNER_TEMP/closed"
           { echo "before=$BEFORE"; echo 'holes<<END'; cat "$RUNNER_TEMP/closed"; echo END; } >>"$GITHUB_OUTPUT"
@@ -318,6 +318,7 @@ jobs:
           IMAGES: ${{ needs.plan.outputs.images }}
           # renovate: datasource=docker depName=docker/buildkit-syft-scanner
           SCANNER: docker/buildkit-syft-scanner:1.13.0@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
+          TAGS: ${{ steps.now.outputs.tags }}
           VERSION: ${{ steps.now.outputs.image }}
         run: |
           # shellcheck source=/dev/null
@@ -398,9 +399,12 @@ jobs:
       - name: List all its parts
         if: steps.image.outputs.digest != '' && steps.now.outputs.stable != ''
         env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
           DIGEST: ${{ steps.image.outputs.digest }}
         run: |
-          docker buildx imagetools inspect "$IMAGE@$DIGEST" --format '{{json (index .SBOM "linux/amd64").SPDX}}' >"$RUNNER_TEMP/sbom.spdx.json"
+          # shellcheck source=/dev/null
+          . "$CONFIGS/again.sh"
+          again docker buildx imagetools inspect "$IMAGE@$DIGEST" --format '{{json (index .SBOM "linux/amd64").SPDX}}' >"$RUNNER_TEMP/sbom.spdx.json"
           jq -e '.packages | length > 0' "$RUNNER_TEMP/sbom.spdx.json"
       - name: Sign where the files on the page come from
         id: listed
@@ -419,6 +423,7 @@ jobs:
         id: page
         if: steps.now.outputs.stable != ''
         env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
           STABLE: ${{ steps.now.outputs.stable }}
           PREVIOUS: ${{ steps.now.outputs.previous }}
           LATEST: ${{ steps.now.outputs.latest }}
@@ -428,6 +433,8 @@ jobs:
           CLOSED_SINCE: ${{ needs.closed.outputs.before }}
           VERSION: ${{ steps.now.outputs.image }}
         run: |
+          # shellcheck source=/dev/null
+          . "$CONFIGS/again.sh"
           # Whoever reads a map or a list there takes the newest release. Nothing else may become it.
           if ! git show-ref --quiet --verify refs/remotes/origin/dev; then
             echo "$GITHUB_REPOSITORY works on main and has releases of its own, so $STABLE is a tag alone"
@@ -460,7 +467,7 @@ jobs:
           # package.json.
           parts() {
             if [ -n "$VERSION" ]; then
-              docker buildx imagetools inspect "$IMAGE:$1" --format '{{json (index .SBOM "linux/amd64").SPDX}}' \
+              again docker buildx imagetools inspect "$IMAGE:$1" --format '{{json (index .SBOM "linux/amd64").SPDX}}' \
                 | jq -r '[.packages[]? | select((.versionInfo // "UNKNOWN") != "UNKNOWN")] | group_by(.name)[] | "\(.[0].name) \(map(.versionInfo) | unique | join(","))"'
             elif [ -z "$(git ls-tree "$1" "${1%v*}go.mod")" ]; then
               git show "$1:${1%v*}package.json" \

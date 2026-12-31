@@ -87,17 +87,24 @@ by_hand() {
 }
 
 image() {
-  local more= name
+  local more="" name
   grep -q $'\trefs/tags/v' tags || return 0
-  if has docker-bake.hcl; then more=$(get contents/images --jq '.[] | select(.type == "dir") | "-\(.name)"'); fi
+  if has docker-bake.hcl; then
+    more=$(get 'git/trees/HEAD?recursive=1' --jq '.tree[].path | capture("^images/(?<name>[^/]+)/Dockerfile$") | "-\(.name)"')
+  fi
   for name in "" $more; do fetch "$repository$name" || return 1; done
 }
 
 fetch() { # <package>
-  local token code
-  token=$(curl -sS --retry 5 "https://ghcr.io/token?scope=repository:$owner/$1:pull" | jq -r '.token // ""')
-  code=$(curl -sS --retry 5 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
-    -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json' "https://ghcr.io/v2/$owner/$1/manifests/dev")
+  local token code pause
+  # One "not found" of the registry counts for nothing: it says so now and then of what is there.
+  for pause in 0 10 30; do
+    sleep "$pause"
+    token=$(curl -sS --retry 5 "https://ghcr.io/token?scope=repository:$owner/$1:pull" | jq -r '.token // ""')
+    code=$(curl -sS --retry 5 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
+      -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json' "https://ghcr.io/v2/$owner/$1/manifests/dev")
+    [ "$code" != 200 ] || break
+  done
   case $code in
     200) ;;
     401 | 403 | 404) say "nobody can fetch \`ghcr.io/$owner/$1:dev\` without a sign-in ($code). Either there is none yet, or it is private, as each new one is until somebody makes it public: https://github.com/orgs/$owner/packages/container/$1/settings" ;;

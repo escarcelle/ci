@@ -2,14 +2,19 @@
 # choose.sh <image> [<digest>]: prints the digest of the image that VERSION is published with. A
 # version that has one already keeps it, whatever was built since. Every other gets the tested
 # one with its number in it: that of the test version FROM, or the digest that was just built.
+# TAGS are the tags that are still to be made, as JSON: an image is named after its tag was made,
+# so for a version among them the registry is not asked.
 set -euo pipefail
 image=$1 tested=${2:-}
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/again.sh"
 why=$(mktemp)
-ask() { docker buildx imagetools inspect "$image:$name" --format '{{.Manifest.Digest}}' 2>"$why"; }
+ask() { docker buildx imagetools inspect "$image:$name" --format '{{.Manifest.Digest}}' 2>>"$why"; }
 for name in $VERSION $FROM; do
-  # A server of the registry can lack what the others have, so three answers count.
-  if found=$(ask || ask || ask); then
-    gh attestation verify "oci://$image@$found" --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA" \
+  ! jq -e --arg name "$name" 'any(.[]; . == $name)' <<<"$TAGS" >/dev/null || continue
+  : >"$why"
+  if found=$(again ask); then
+    again gh attestation verify "oci://$image@$found" --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA" \
       --signer-workflow escarcelle/ci/.github/workflows/publish.yaml >&2
     if [ "$name" = "$VERSION" ]; then
       echo "$found"
@@ -18,7 +23,7 @@ for name in $VERSION $FROM; do
     tested=$found
     break
   fi
-  grep -qi 'not found' "$why" || {
+  [ "$(grep -ci 'not found' "$why")" = 3 ] || {
     cat "$why" >&2
     exit 1
   }
