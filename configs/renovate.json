@@ -129,7 +129,7 @@
       "minimumReleaseAge": "3 days"
     },
     {
-      "description": "The three days hold for a security fix too, when the repaired version is itself three days old: npm then takes the newest one that is old enough, with parts that are old enough. Only a younger fix is let through (toolSettings), and waits when a part of it was released on the same day.",
+      "description": "The three days hold for a security fix too, when the repaired version is itself three days old: npm then takes the newest one that is old enough, with parts that are old enough. Only a younger fix is let through (toolSettings), and still waits as long as a part that it needs is too young.",
       "matchManagers": ["npm"],
       "matchJsonata": ["isVulnerabilityAlert = true and newVersionAgeInDays >= 3"],
       "toolSettings": { "minimumReleaseAgeExcludeSecurityUpdates": false }
