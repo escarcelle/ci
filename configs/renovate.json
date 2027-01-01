@@ -124,9 +124,15 @@
       "schedule": ["* 0-5 * * 1"]
     },
     {
-      "description": "A version from outside is three days old before it comes in, so that a hijacked one is found by others first. npm has this from the preset, and from npmrc for the packages behind the direct ones. A security fix whose own parts are released with it therefore waits for them.",
+      "description": "A version from outside is three days old before it comes in, so that a hijacked one is found by others first. npm has this from the preset, and from npmrc for the packages behind the direct ones.",
       "matchDatasources": ["node-version", "github-tags", "github-releases", "github-release-attachments", "go", "pypi"],
       "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "The three days hold for a security fix too, when the repaired version is itself three days old: npm then takes the newest one that is old enough, with parts that are old enough. Only a younger fix is let through (toolSettings), and still waits as long as a part that it needs is too young.",
+      "matchManagers": ["npm"],
+      "matchJsonata": ["isVulnerabilityAlert = true and newVersionAgeInDays >= 3"],
+      "toolSettings": { "minimumReleaseAgeExcludeSecurityUpdates": false }
     },
     {
       "description": "The same for images from Docker Hub, because an image runs with the rights of a build or a server. Other registries give no dates.",
