@@ -254,6 +254,12 @@
       "minimumReleaseAge": null
     },
     {
+      "description": "A package asks for another one of its repository as 0.0.0, and the publication writes the number in.",
+      "matchDatasources": ["npm"],
+      "matchCurrentValue": "0.0.0",
+      "enabled": false
+    },
+    {
       "description": "A new main version, or another package in place of one, stands alone and waits for somebody who reads what changes.",
       "matchUpdateTypes": ["major", "replacement"],
       "groupName": null,

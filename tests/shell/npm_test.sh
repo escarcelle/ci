@@ -151,6 +151,15 @@ echo '{"name": "@o/r", "publishConfig": {"registry": "https://x/", "tag": "lates
 pack package/package.json
 send "$new"
 is 'its own wishes for the registry go' "$code $(tar -xzOf "$root/sent/o-r-1.0.0-dev.2.tgz" package/package.json | jq -c 'keys')" '0 ["gitHead","name","version"]'
+echo '{"name": "@o/r", "dependencies": {"@x/y": "1.0.0"}, "peerDependencies": {"@o/r": "0.0.0", "z": "^2"}, "devDependencies": {"@o/r": "0.0.0"}}' >package/package.json
+pack package/package.json
+send "$new"
+is 'another of the same run is asked for by its number' "$code $(tar -xzOf "$root/sent/o-r-1.0.0-dev.2.tgz" package/package.json | jq -c '[.dependencies, .peerDependencies]')" '0 [{"@x/y":"1.0.0"},{"@o/r":"1.0.0-dev.2","z":"^2"}]'
+echo '{"name": "@o/r", "peerDependencies": {"@o/gone": "0.0.0"}}' >package/package.json
+pack package/package.json
+send "$new"
+is 'one that is not made here ends the run' "$code$calls" 1
+holds 'and is named' "$out" '@o/gone 0.0.0 does not go out with it'
 ln -s "$root/outside" numbered
 pack numbered package/package.json
 send "$new"

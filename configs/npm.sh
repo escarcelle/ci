@@ -16,6 +16,9 @@ ask() { # ask <address>: prints the status, the answer lies in $work/answer
   curl -sS --retry 7 --retry-max-time 150 --retry-all-errors -o "$work/answer" -w '%{http_code}' "$registry/$1"
 }
 
+# A package that goes out together with another of this repository names it as 0.0.0, and asks
+# for the number both get.
+siblings=$(jq 'map({(.name): .version}) | add' <<<"$PACKAGES")
 sent=()
 while IFS=$'\t' read -r dir name version tag; do
   address=${name/\//%2f}
@@ -69,7 +72,14 @@ while IFS=$'\t' read -r dir name version tag; do
     echo "::error::The package made of $name has another name"
     exit 1
   }
-  jq --arg version "$version" --arg commit "$GITHUB_SHA" 'del(.publishConfig, .tag) | .version = $version | .gitHead = $commit' "$work/in/package/package.json" >"$work/numbered"
+  jq --arg version "$version" --arg commit "$GITHUB_SHA" --argjson siblings "$siblings" '
+    del(.publishConfig, .tag) | .version = $version | .gitHead = $commit
+    | (.dependencies, .peerDependencies, .optionalDependencies | objects) |= with_entries(
+      if .value == "0.0.0" then .value = ($siblings[.key] // error("\(.key) 0.0.0 does not go out with it")) else . end)' \
+    "$work/in/package/package.json" >"$work/numbered" || {
+      echo "::error::$name asks for a package 0.0.0 that this run does not make"
+      exit 1
+    }
   mv "$work/numbered" "$work/in/package/package.json"
   tar -C "$work/in" --sort=name --owner=0 --group=0 --numeric-owner --mtime=1985-10-26T08:15Z -czf "$file" package
   npm publish "./$file" --registry "$registry" --access public --tag "$tag" --ignore-scripts </dev/null
