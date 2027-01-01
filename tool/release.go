@@ -132,7 +132,7 @@ func (r *repo) absent(t tag) error {
 	return err
 }
 
-var testPart = regexp.MustCompile(`(go\.escarcelle\.dev/|github\.com/cplieger/|@(escarcelle|cplieger)/|ghcr\.io/(escarcelle|cplieger)/).*(-dev\.|:dev\b)`)
+var testPart = regexp.MustCompile(`(?m)^.*?((go\.escarcelle\.dev/|github\.com/cplieger/|@(escarcelle|cplieger)/|ghcr\.io/(escarcelle|cplieger)/).*(-dev\.|:dev\b))`)
 
 // noTestParts refuses a stable version that is made with a test version of ours.
 func (r *repo) noTestParts(p part) error {
@@ -144,8 +144,8 @@ func (r *repo) noTestParts(p part) error {
 		if err != nil {
 			return err
 		}
-		if m := testPart.Find(b); m != nil {
-			return fmt.Errorf("%s names a test version of ours: %s", f, m)
+		if m := testPart.FindSubmatch(b); m != nil {
+			return fmt.Errorf("%s names a test version of ours: %s", f, m[1])
 		}
 	}
 	return nil
