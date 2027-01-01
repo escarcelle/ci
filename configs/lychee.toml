@@ -10,6 +10,10 @@ exclude = [
   '^https?://([^/]*\.)?openai\.com',
   '^https://www\.npmjs\.com/package/',
   '^https://anidb\.net/?$',
+  '^https://www\.gnu\.org/software/',
+  '^https://stackoverflow\.com/',
+  # 403 to whoever is not signed in and has asked often, as every runner has
+  '^https://api\.github\.com/versions$',
   # 200 for a wrong badge too, so nothing can be learned here
   '^https://img\.shields\.io/',
 ]
