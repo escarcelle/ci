@@ -385,8 +385,9 @@ jobs:
         run: |
           [ -f .github/workflows/release.yaml ] || exit 0
           gh run list --workflow release.yaml --limit 1000 --json status,conclusion,createdAt,headBranch,url >"$RUNNER_TEMP/runs"
-          # GitHub calls it cancelled when a job took too long, so that counts as failed.
-          failed=$(jq -r 'group_by(.headBranch | sub("v?[0-9][0-9.]*$"; ""))[]
+          # GitHub calls it cancelled when a job took too long, so that counts as failed. A branch of
+          # the merge queue is gone after its request and never gets a better run; dev tells it.
+          failed=$(jq -r 'map(select(.headBranch | startswith("gh-readonly-queue/") | not)) | group_by(.headBranch | sub("v?[0-9][0-9.]*$"; ""))[]
             | max_by(.createdAt) | select(.status == "completed" and .conclusion != "success") | "\(.headBranch): \(.url)"' "$RUNNER_TEMP/runs")
           [ -z "$failed" ] || { echo '::error::These publications failed. Repair what the run names, or start its failed jobs again. When a newer version took its place, delete the run:'; echo "$failed"; exit 1; }
 
