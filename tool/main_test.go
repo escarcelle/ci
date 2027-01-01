@@ -137,6 +137,18 @@ func TestPlanChecksOnlyWhatAChangeTouches(t *testing.T) {
 	h.want("modules=[\".\",\"sub/deep\",\"sub\"]\nsystems=[]\nweb=[]\nunused=[\".\",\"sub/deep\",\"sub\"]\nimage=true\nshell=false\nalerts=false\ntexts=true\n", "plan", "-base", e)
 }
 
+func TestPlanRunsARepositorysOwnTestsForEveryFile(t *testing.T) {
+	h := newHistory(t)
+	h.commit("alerts/logql.yaml", "1", "templates/app.xml", "1", "tests/shell/run.sh", "1")
+	for _, f := range []string{"alerts/logql.yaml", "templates/app.xml", "README.md"} {
+		base := h.git("rev-parse", "HEAD")
+		h.commit(f, "of "+f)
+		if out, err := h.run("plan", "-base", base); err != nil || !strings.Contains(out, "shell=true\n") {
+			t.Errorf("%s: %q, %v, want shell=true", f, out, err)
+		}
+	}
+}
+
 func TestPlanChecksAModuleWhoseTestsReadAnother(t *testing.T) {
 	h := newHistory(t)
 	base := h.commit("sub/go.mod", nested, "sub/b.go", "1", "gen/go.mod", "module example.com/lib/gen\n", "gen/c.go", "1", "gen/.go-test-reads", "sub\n")
