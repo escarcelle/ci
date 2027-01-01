@@ -69,6 +69,16 @@ func (h history) want(want string, args ...string) {
 	}
 }
 
+// outOfTheWay expects that version is named as in the way, and renames it.
+func (h history) outOfTheWay(version string) {
+	h.t.Helper()
+	if _, err := h.run("number", dev); err == nil || !strings.Contains(err.Error(), "to legacy/"+version+" ") {
+		h.t.Errorf("%s is not named: %v", version, err)
+	}
+	h.git("tag", "legacy/"+version, version)
+	h.git("tag", "-d", version)
+}
+
 // numbers is the answer for test versions.
 func numbers(tags, image string) string {
 	names := ""
@@ -279,11 +289,27 @@ func TestAModuleWithANewNameBeginsAgainByItself(t *testing.T) {
 		h.git("tag", name)
 	}
 	h.commit("core/go.mod", "module example.com/core\n", "rest/go.mod", "module example.com/old/rest/v3\n")
+	h.outOfTheWay("core/v1.0.0-dev.12")
 	h.want(numbers(`["core/v1.0.0-dev.13","rest/v3.0.0-dev.1"]`, ""), "number", dev)
 	h.git("tag", "core/v1.0.0-dev.13")
 	h.git("tag", "rest/v3.0.0-dev.1")
 	h.commit("gen/go.mod", "module example.com/gen\n", "key/go.mod", "module example.com/key\n")
+	h.outOfTheWay("key/v1.4.0-dev.4")
 	h.want(numbers(`["gen/v1.0.0-dev.1","key/v1.0.0-dev.1"]`, ""), "number", dev)
+}
+
+func TestEachOldVersionThatGoWouldFindIsInTheWayOfALibrary(t *testing.T) {
+	h := newHistory(t)
+	h.commit("go.mod", "module example.com/before\n", "a.go", "1")
+	before := []string{"v0.3.3", "v0.4.0-dev.2", "v1.0.0-dev.7", "v1.6.0-dev.2"}
+	for _, version := range append(before, "v2.0.0", "v3.1.0-dev.1") {
+		h.git("tag", version)
+	}
+	h.commit("go.mod", root)
+	for _, version := range before {
+		h.outOfTheWay(version)
+	}
+	h.want(numbers(`["v1.0.0-dev.8"]`, ""), "number", dev)
 }
 
 func TestAnOldNumberInTheWayIsNamed(t *testing.T) {

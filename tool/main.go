@@ -477,26 +477,31 @@ func (r *repo) nextTag(p part, start string) (tag, error) {
 	if p.Module != "" && !p.Image && max(pathMajor(p.Module), 1) != n.v[0] {
 		return n, fmt.Errorf("%s: the module path %s does not fit version %d", p.Dir, p.Module, n.v[0])
 	}
-	return r.free(n)
+	return r.free(n), r.inTheWay(p, n)
 }
 
 // free gives n the next test number that nobody has. One that is taken is never made
-// again, even when it does not count any more.
-func (r *repo) free(n tag) (tag, error) {
+// again, even when it does not count any more or is called legacy/ now.
+func (r *repo) free(n tag) tag {
 	for _, t := range r.taken {
-		if t.prefix == n.prefix && t.v == n.v {
+		if strings.TrimPrefix(t.prefix, "legacy/") == n.prefix && t.v == n.v {
 			n.dev = max(n.dev, t.dev)
 		}
 	}
 	n.dev++
-	return n, r.inTheWay(n)
+	return n
 }
 
-// inTheWay names a stable version of an earlier name whose number n would need.
-func (r *repo) inTheWay(n tag) error {
+// inTheWay names a version of an earlier name: a stable one whose number n would need,
+// and for a Go library each one of its main version, because Go's store offers every tag
+// it finds under the new address and keeps it for ever.
+func (r *repo) inTheWay(p part, n tag) error {
 	for _, t := range r.taken {
-		if r.old[t.name] && t.prefix == n.prefix && t.v == n.v && t.dev == 0 {
-			return fmt.Errorf("%s is out already, under the name before this one: rename it and what follows it to legacy/%s and so on", t, t)
+		if !r.old[t.name] || t.prefix != n.prefix {
+			continue
+		}
+		if t.v == n.v && t.dev == 0 || p.library() && !p.Image && max(t.v[0], 1) == n.v[0] {
+			return fmt.Errorf("%s is out already, under the name before this one: rename it and each other one like it to legacy/%s and so on", t, t)
 		}
 	}
 	return nil
