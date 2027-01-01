@@ -202,7 +202,7 @@ git checkout v1.2.0-dev.7
 "$HOME/citool" release -notes ../notes.md v1.2.0
 ```
 
-`notes.md` says in plain words what changes for people who use it. The command first checks the commit: its test version, its checks, that a night or a run by hand did all of them at this very commit (`gh workflow run ci.yaml --ref v1.2.0-dev.7`), where its image comes from, that the last night was good for the test image, that it uses no test version of our own parts, and where the module's address leads. Only then it makes the branch `release/1.2` and the tag, and removes the branch of the version before, which gets no more patches.
+`notes.md` says in plain words what changes for people who use it. The command first checks the commit: its test version, its checks, that a night or a run by hand did all of them at this very commit (`gh workflow run ci.yaml --ref v1.2.0-dev.7`), where its image comes from, that the last run of all checks on `dev`, at night or by hand, was good for the test image, that it uses no test version of our own parts, and where the module's address leads. Only then it makes the branch `release/1.2` and the tag, and removes the branch of the version before, which gets no more patches.
 
 ### If a run broke off
 
