@@ -209,7 +209,7 @@
     {
       "description": "What an app and its page say to each other, and the sign-in, change in ways that a test does not see. Each comes alone and waits for somebody who reads it.",
       "matchPackageNames": [
-        "go.escarcelle.dev/web", "go.escarcelle.dev/web/**", "@escarcelle/web", "go.escarcelle.dev/wiregen", "go.escarcelle.dev/wiregen/**", "go.escarcelle.dev/access", "go.escarcelle.dev/access/**", "@escarcelle/access",
+        "go.escarcelle.dev/web", "go.escarcelle.dev/web/**", "@escarcelle/web", "go.escarcelle.dev/wiregen", "go.escarcelle.dev/wiregen/**", "go.escarcelle.dev/access", "go.escarcelle.dev/access/**", "go.escarcelle.dev/accessdb", "go.escarcelle.dev/accessdb/**", "go.escarcelle.dev/accesswire", "go.escarcelle.dev/accesswire/**", "@escarcelle/access",
         "github.com/cplieger/go/httpwire", "github.com/cplieger/go/httpwire/**", "@cplieger/httpwire", "github.com/cplieger/go/wiregen/**", "github.com/cplieger/access", "github.com/cplieger/access/**", "@cplieger/access"
       ],
       "groupName": null,
