@@ -19,11 +19,14 @@ is 'the same twice' 'github.com/cplieger/go/core go.escarcelle.dev/core' 'go.esc
 is 'a part of a joined one' 'github.com/cplieger/go/httpclient/v2 github.com/cplieger/go/ssrf/v2 go.escarcelle.dev/outbound' 'go.escarcelle.dev/outbound is in it as github.com/cplieger/go/httpclient/v2 github.com/cplieger/go/ssrf/v2 too'
 is 'an own repository' 'github.com/cplieger/forgeapi/v3 go.escarcelle.dev/forgeapi' 'go.escarcelle.dev/forgeapi is in it as github.com/cplieger/forgeapi/v3 too'
 is 'npm' '@cplieger/sse @cplieger/reactive @escarcelle/web' '@escarcelle/web is in it as @cplieger/sse too'
-is 'a module below another' 'github.com/cplieger/animap/mapread go.escarcelle.dev/animap/mapread' 'go.escarcelle.dev/animap/mapread is in it as github.com/cplieger/animap/mapread too'
+for pair in animap/mapread access/accessdb access/accesswire forgeapi/forgewire; do
+  is "$pair, in a folder before" "github.com/cplieger/$pair go.escarcelle.dev/${pair#*/}" "go.escarcelle.dev/${pair#*/} is in it as github.com/cplieger/$pair too"
+done
+is 'the repository of a module that has its new name' 'github.com/cplieger/access go.escarcelle.dev/accessdb' ''
 is 'a part of core' 'github.com/cplieger/go/envx/v3 github.com/cplieger/go/masked go.escarcelle.dev/core' 'go.escarcelle.dev/core is in it as github.com/cplieger/go/envx/v3 github.com/cplieger/go/masked too'
 is 'one that went into two' 'github.com/cplieger/go/callgate go.escarcelle.dev/web' 'go.escarcelle.dev/web is in it as github.com/cplieger/go/callgate too'
 is 'and its other part' 'github.com/cplieger/go/callgate go.escarcelle.dev/outbound' 'go.escarcelle.dev/outbound is in it as github.com/cplieger/go/callgate too'
 is 'the terminals' '@cplieger/web-terminal-engine @escarcelle/senechal-engine' '@escarcelle/senechal-engine is in it as @cplieger/web-terminal-engine too'
-is 'the terminals in Go' 'github.com/cplieger/web-terminal-engine/v6 go.escarcelle.dev/senechal/engine' 'go.escarcelle.dev/senechal/engine is in it as github.com/cplieger/web-terminal-engine/v6 too'
+is 'the terminals in Go' 'github.com/cplieger/web-terminal-engine/v6 go.escarcelle.dev/senechal' 'go.escarcelle.dev/senechal is in it as github.com/cplieger/web-terminal-engine/v6 too'
 is 'nothing' '' ''
 [ "$failures" = 0 ]

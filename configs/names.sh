@@ -14,8 +14,13 @@ sort -u | awk '
     joined("process", "health measure ownersock scheduler")
     joined("web", "callgate httpserver httpwire sse")
     joined("potence", "deadset")
-    joined("senechal/engine", "web-terminal-engine")
-    joined("senechal/ui", "web-terminal-ui")
+    joined("accessdb", "access/accessdb")
+    joined("accesswire", "access/accesswire")
+    joined("forgewire", "forgeapi/forgewire")
+    joined("mapread", "animap/mapread")
+    joined("senechal", "web-terminal-engine web-terminal-server")
+    joined("senechal-engine", "web-terminal-engine")
+    joined("senechal-ui", "web-terminal-ui")
   }
   {
     name = $1
@@ -24,7 +29,6 @@ sort -u | awk '
       n = split(name in layers ? layers[name] : name, into, " ")
       for (i = 1; i <= n; i++) old[into[i]] = old[into[i]] " " $1
     } else if (sub(/^(go\.escarcelle\.dev|@escarcelle)\//, "", name)) {
-      sub(/^senechal-/, "senechal/", name) # npm has no second slash
       new[name] = $1
     }
   }
