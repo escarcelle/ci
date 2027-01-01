@@ -29,6 +29,7 @@ jobs:
       shell: ${{ steps.plan.outputs.shell }}
       alerts: ${{ steps.plan.outputs.alerts }}
       texts: ${{ steps.plan.outputs.texts }}
+      speed: ${{ steps.speed.outputs.measured }}
       # A request leaves to the night what takes long and is almost never what is wrong with it,
       # but for one into a stable version, which no night looks at.
       whole: >-
@@ -46,6 +47,9 @@ jobs:
           CITOOL: ${{ steps.citool.outputs.bin }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: '"$CITOOL" plan -base "$BASE" | tee -a "$GITHUB_OUTPUT"'
+      - id: speed
+        if: ${{ hashFiles('tests/perf/plan.json') != '' }}
+        run: echo 'measured=true' >>"$GITHUB_OUTPUT"
       - name: House rules
         if: ${{ !cancelled() }}
         env:
@@ -720,9 +724,19 @@ jobs:
             LC_ALL=C comm -13 "$RUNNER_TEMP/now" "$RUNNER_TEMP/then" | sed "s|^|::warning title=This change brings a hole into $now::|"
           done
 
+  # Is the program or its page slower than `dev`? Against the points of the branch perf-trend,
+  # to which the repository's own perf-trend.yaml adds one each day. So neither the queue nor
+  # the night measures. It moves here when the personal ci ends.
+  speed:
+    needs: plan
+    if: >-
+      needs.plan.outputs.speed == 'true' && github.event_name == 'pull_request' && needs.plan.outputs.whole != 'true'
+      && (needs.plan.outputs.modules != '[]' || needs.plan.outputs.web != '[]')
+    uses: cplieger/ci/.github/workflows/perf-ci.yaml@214d7f4dc159fa50510e5c22a8a1a93eb0e10e81 # v3.84.22
+
   # A part that plan left out is fine; anything else that did not succeed is not.
   validate:
-    needs: [plan, go, go-elsewhere, go-elsewhere-again, web, unused, shell, alerts, texts, image]
+    needs: [plan, go, go-elsewhere, go-elsewhere-again, web, unused, shell, alerts, texts, image, speed]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
