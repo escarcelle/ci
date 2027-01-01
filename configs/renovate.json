@@ -22,13 +22,25 @@
   "prConcurrentLimit": 0,
   "prHourlyLimit": 0,
   "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths"],
+  "customDatasources": {
+    "kiro-cli": {
+      "defaultRegistryUrlTemplate": "https://desktop-release.q.us-east-1.amazonaws.com/index.json",
+      "format": "json",
+      "transformTemplates": ["{ \"releases\": versions.{ \"version\": version, \"digest\": packages[fileType = 'zip' and targetTriple = 'x86_64-unknown-linux-gnu' and variant = 'headless'][0].sha256 } }"]
+    },
+    "kiro-cli-arm64": {
+      "defaultRegistryUrlTemplate": "https://desktop-release.q.us-east-1.amazonaws.com/index.json",
+      "format": "json",
+      "transformTemplates": ["{ \"releases\": versions.{ \"version\": version, \"digest\": packages[fileType = 'zip' and targetTriple = 'aarch64-unknown-linux-gnu' and variant = 'headless'][0].sha256 } }"]
+    }
+  },
   "customManagers": [
     {
       "customType": "regex",
       "description": "A version in a workflow or a Dockerfile, below a comment that names it: # renovate: datasource=... depName=...",
       "managerFilePatterns": ["/^\\.github/workflows/.+\\.yaml$/", "/^actions/.+/action\\.yml$/", "/(^|/)Dockerfile$/"],
       "matchStrings": [
-        "# renovate: datasource=(?<datasource>docker|npm|go|golang-version|github-releases|github-tags) depName=(?<depName>\\S+)( versioning=(?<versioning>\\S+))?\\s+(ARG )?[A-Z0-9_]+[:=] ?\"?([^\\s:\"]+:)?(?<currentValue>v?[0-9][^\\s@\"]*)(@(?<currentDigest>sha256:[0-9a-f]{64}))?"
+        "# renovate: datasource=(?<datasource>docker|npm|go|golang-version|node-version|github-releases|github-tags) depName=(?<depName>\\S+)( versioning=(?<versioning>\\S+))?\\s+(ARG )?[A-Z0-9_]+[:=] ?\"?([^\\s:\"]+:)?(?<currentValue>v?[0-9][^\\s@\"]*)(@(?<currentDigest>sha256:[0-9a-f]{64}))?"
       ]
     },
     {
@@ -38,6 +50,13 @@
       "matchStrings": [
         "# renovate: datasource=(?<datasource>github-release-attachments) depName=(?<depName>\\S+)\\s+(ARG )?[A-Z0-9_]+[:=] ?(?<currentValue>v?[0-9]\\S*)\\s+(ARG )?[A-Z0-9_]+[:=] ?(?<currentDigest>[0-9a-f]{64})"
       ]
+    },
+    {
+      "customType": "regex",
+      "description": "A tag of a GitHub repository with the commit it names in the line below, where a build fetches the source by commit: # renovate: datasource=github-tags depName=... digest=commit. Renovate moves both.",
+      "managerFilePatterns": ["/(^|/)Dockerfile$/", "/\\.env$/"],
+      "matchStrings": ["# renovate: datasource=(?<datasource>github-tags) depName=(?<depName>\\S+) digest=commit\\s+(ARG )?[A-Z0-9_]+=(?<currentValue>\\S+)\\s+(ARG )?[A-Z0-9_]+=(?<currentDigest>[0-9a-f]{40})"],
+      "versioningTemplate": "semver"
     },
     {
       "customType": "regex",
@@ -61,6 +80,16 @@
       "managerFilePatterns": ["/^\\.github/workflows/.+\\.yaml$/"],
       "matchStrings": ["pipx run (?<depName>[a-z-]+)==(?<currentValue>[0-9.]+)"],
       "datasourceTemplate": "pypi"
+    },
+    {
+      "customType": "regex",
+      "description": "Kiro CLI and its checksum for each kind of machine, in the entrypoint of the apps that install it when they start.",
+      "managerFilePatterns": ["/(^|/)entrypoint\\.sh$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>custom\\.kiro-cli) depName=(?<depName>\\S+)\\s+KIRO_CLI_VERSION=\"(?<currentValue>[^\"]+)\"\\s+KIRO_CLI_SHA256=\"(?<currentDigest>[0-9a-f]{64})\"",
+        "# renovate: datasource=(?<datasource>custom\\.kiro-cli-arm64) depName=(?<depName>\\S+)\\s+KIRO_CLI_SHA256_ARM64=\"(?<currentDigest>[0-9a-f]{64})\" # kiro-cli (?<currentValue>\\S+)"
+      ],
+      "versioningTemplate": "semver"
     }
   ],
   "packageRules": [
@@ -146,6 +175,14 @@
       "constraintsFiltering": "strict"
     },
     {
+      "description": "A new Kiro CLI can change how the two apps that run it talk to it, and their tests do not see all of that. It comes as soon as it is out, its checksums with it, and waits for somebody who reads what changes.",
+      "matchDepNames": ["kiro-cli", "kiro-cli-arm64"],
+      "groupName": "Kiro CLI",
+      "schedule": ["at any time"],
+      "minimumReleaseAge": null,
+      "automerge": false
+    },
+    {
       "description": "Our own parts follow the test versions, all of them in one pull request each night, without a wait. Some still have the name they had under cplieger.",
       "matchPackageNames": ["go.escarcelle.dev/**", "@escarcelle/**", "ghcr.io/escarcelle/**", "github.com/cplieger/**", "@cplieger/**", "ghcr.io/cplieger/**"],
       "groupName": "our own parts",
@@ -153,6 +190,11 @@
       "minimumReleaseAge": null,
       "ignoreUnstable": false,
       "respectLatest": false
+    },
+    {
+      "description": "A library that has moved here has its new versions under its old name too, because GitHub forwards it, and nothing can be built with them. So its old name gets no update. An app takes the new name by hand, once.",
+      "matchPackageNames": ["github.com/cplieger/jellyapi", "github.com/cplieger/releasename"],
+      "enabled": false
     },
     {
       "description": "What an app and its page say to each other, and the sign-in, change in ways that a test does not see. Each comes alone and waits for somebody who reads it.",
