@@ -10,6 +10,8 @@ repo="escarcelle/$1"
 ours=$(jq -r .name ./*.json)
 have=$(gh api "repos/$repo/rulesets?includes_parents=false" --jq '.[] | "\(.id)\t\(.name)"')
 for file in ./*.json; do
+  # It numbers each change of its templates by itself, with a program of its own.
+  [ "$1 $file" != 'unraid-templates ./stable-versions.json' ] || continue
   name=$(jq -r .name "$file")
   id=$(awk -F'\t' -v n="$name" '$2 == n { print $1 }' <<<"$have")
   if [ -n "$id" ]; then

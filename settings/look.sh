@@ -22,6 +22,7 @@ rules() {
   : >have
   while read -r id; do get "rulesets/$id" >>have; done <ids
   for file in "$here"/*.json; do
+    [ "$repository ${file##*/}" != 'unraid-templates stable-versions.json' ] || continue # as in apply.sh
     # GitHub adds settings of its own. Those of the file have to be there as they are, but
     # for the number of whoever may go around a rule, which it does not tell for the owners.
     jq -s --slurpfile want "$file" '
