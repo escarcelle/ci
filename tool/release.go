@@ -239,31 +239,32 @@ func proven(repository, version, commit string) error {
 	return err
 }
 
-// scanned asks whether the last night of dev was good for each test image: its full
+// scanned asks whether the last run of all checks on dev, at night or by hand (GitHub
+// starts a timed one hours late), was good for each test image: its full
 // check, and look.yaml's search for holes on both kinds of machine, which orders a new
 // build when that closes a serious one and fails when the build ordered before had failed.
 func scanned(repository, version string) error {
 	if version == "" {
 		return nil
 	}
-	b, err := gh("api", "-X", "GET", "repos/"+repository+"/actions/workflows/ci.yaml/runs", "-f", "event=schedule", "-f", "branch=dev", "-f", "status=completed", "-f", "per_page=1", "--jq", `.workflow_runs[] | "\(.id) \(.created_at)"`)
+	b, err := gh("api", "-X", "GET", "repos/"+repository+"/actions/workflows/ci.yaml/runs", "-f", "branch=dev", "-f", "status=completed", "-f", "per_page=100", "--jq", `[.workflow_runs[] | select(.event == "schedule" or .event == "workflow_dispatch")][0] // empty | "\(.id) \(.created_at)"`)
 	if err != nil {
 		return err
 	}
 	id, at, _ := strings.Cut(strings.TrimSpace(b), " ")
 	night, err := time.Parse(time.RFC3339, at)
 	if err != nil {
-		return fmt.Errorf("no night has searched the image for holes yet: %q", b)
+		return fmt.Errorf("nobody has searched the image for holes yet, at night or by hand: %q", b)
 	}
 	if time.Since(night) > 48*time.Hour {
-		return fmt.Errorf("the last night that searched the image for holes is that of %s", at)
+		return fmt.Errorf("the image was last searched for holes at %s. Do it again: gh workflow run ci.yaml --ref dev", at)
 	}
 	b, err = gh("api", "--paginate", "repos/"+repository+"/actions/runs/"+id+"/jobs?per_page=100", "--jq", `.jobs[] | select(.name == "ci / validate" or (.name | test("^look / image [(]([^,]+, )?dev, "))) | .conclusion`)
 	if err != nil {
 		return err
 	}
 	if all := strings.Fields(b); len(all) < 3 || slices.ContainsFunc(all, func(c string) bool { return c != good }) {
-		return fmt.Errorf("the last night of dev, %s, was not good: %q", at, all)
+		return fmt.Errorf("the last run of all checks on dev, %s, was not good: %q", at, all)
 	}
 	return nil
 }
