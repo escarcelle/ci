@@ -639,15 +639,18 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: cplieger/ci
-          ref: ${{ env.PERSONAL }}
+          ref: refs/tags/${{ env.PERSONAL }}
           path: personal
           persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: ${{ !cancelled() && github.repository == 'escarcelle/docs' }}
+        with:
+          python-version: "3.15"
       - name: The table of ports in docs/hardening.md
         if: ${{ !cancelled() && github.repository == 'escarcelle/docs' }}
         run: |
-          python3 -m venv "$RUNNER_TEMP/python"
-          "$RUNNER_TEMP/python/bin/pip" install -q "PyYAML==$PYYAML"
-          "$RUNNER_TEMP/python/bin/python" personal/scripts/ports-check.py --github personal/ports.yaml --table docs/hardening.md
+          pip install -q "PyYAML==$PYYAML"
+          python personal/scripts/ports-check.py --github personal/ports.yaml --table docs/hardening.md
 
   image:
     needs: plan

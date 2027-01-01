@@ -20,9 +20,11 @@ rules() {
   local id file
   get 'rulesets?includes_parents=false' --jq '.[].id' >ids
   : >have
+  : >ours
   while read -r id; do get "rulesets/$id" >>have; done <ids
   for file in "$here"/*.json; do
     [ "$repository ${file##*/}" != 'unraid-templates stable-versions.json' ] || continue # as in apply.sh
+    jq -r .name "$file" >>ours
     # GitHub adds settings of its own. Those of the file have to be there as they are, but
     # for the number of whoever may go around a rule, which it does not tell for the owners.
     jq -s --slurpfile want "$file" '
@@ -33,7 +35,6 @@ rules() {
       (if any(has("bypass_actors")) then $want[0] | del(.bypass_actors[].actor_id) else $want[0] | del(.bypass_actors) end) as $want | any(.[]; fits($want))' have >same
     [ "$(cat same)" = true ] || say "the rule \"$(jq -r .name "$file")\" is missing or was changed. \`settings/apply.sh $repository\` sets it again"
   done
-  jq -r .name "$here"/*.json >ours
   jq -r .name have >theirs
   while read -r id; do
     grep -qxF -- "$id" ours || say "it has a rule that is not ours, \"$id\". \`settings/apply.sh $repository\` takes it away"

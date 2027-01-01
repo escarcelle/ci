@@ -7,11 +7,14 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 repo="escarcelle/$1"
-ours=$(jq -r .name ./*.json)
-have=$(gh api "repos/$repo/rulesets?includes_parents=false" --jq '.[] | "\(.id)\t\(.name)"')
+files=()
 for file in ./*.json; do
   # It numbers each change of its templates by itself, with a program of its own.
-  [ "$1 $file" != 'unraid-templates ./stable-versions.json' ] || continue
+  [ "$1 $file" = 'unraid-templates ./stable-versions.json' ] || files+=("$file")
+done
+ours=$(jq -r .name "${files[@]}")
+have=$(gh api "repos/$repo/rulesets?includes_parents=false" --jq '.[] | "\(.id)\t\(.name)"')
+for file in "${files[@]}"; do
   name=$(jq -r .name "$file")
   id=$(awk -F'\t' -v n="$name" '$2 == n { print $1 }' <<<"$have")
   if [ -n "$id" ]; then
