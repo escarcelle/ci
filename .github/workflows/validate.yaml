@@ -549,6 +549,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2 # with what the request changes
           persist-credentials: false
       - if: hashFiles('alerts/promql*.yaml') != ''
         env:
@@ -593,7 +594,7 @@ jobs:
           echo "files=$(echo grafana-dashboard*.json)" >>"$GITHUB_OUTPUT"
           # A dashboard keeps its name, or Grafana shows it twice. But a repository that gets a
           # new name, the first line of its NOTICE, gives it to its dashboards too.
-          if [ -n "$BASE" ] && git fetch -q --depth 1 origin "$BASE" && git show "$BASE:NOTICE" >"$RUNNER_TEMP/notice" && ! cmp -s <(head -1 NOTICE) <(head -1 "$RUNNER_TEMP/notice"); then BASE=; fi
+          if [ -n "$BASE" ] && git show HEAD^1:NOTICE >"$RUNNER_TEMP/notice" && ! cmp -s <(head -1 NOTICE) <(head -1 "$RUNNER_TEMP/notice"); then BASE=; fi
           echo "base=$BASE" >>"$GITHUB_OUTPUT"
       # Its 2,400 lines move here when the personal ci ends.
       - if: ${{ !cancelled() && steps.dashboards.outputs.files != '' }}
