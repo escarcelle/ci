@@ -385,8 +385,10 @@ jobs:
         run: |
           [ -f .github/workflows/release.yaml ] || exit 0
           gh run list --workflow release.yaml --limit 1000 --json status,conclusion,createdAt,headBranch,url >"$RUNNER_TEMP/runs"
-          # GitHub calls it cancelled when a job took too long, so that counts as failed.
-          failed=$(jq -r 'group_by(.headBranch | sub("v?[0-9][0-9.]*$"; ""))[]
+          # GitHub calls it cancelled when a job took too long, so that counts as failed. Only
+          # what publishes is asked: GitHub files a failed run under any other branch too when it
+          # cannot read the workflow there, and that branch may never get a better one.
+          failed=$(jq -r 'map(select(.headBranch | test("^(dev|main)$|^release/|(^|/)v[0-9][0-9.]*$"))) | group_by(.headBranch | sub("v?[0-9][0-9.]*$"; ""))[]
             | max_by(.createdAt) | select(.status == "completed" and .conclusion != "success") | "\(.headBranch): \(.url)"' "$RUNNER_TEMP/runs")
           [ -z "$failed" ] || { echo '::error::These publications failed. Repair what the run names, or start its failed jobs again. When a newer version took its place, delete the run:'; echo "$failed"; exit 1; }
 
