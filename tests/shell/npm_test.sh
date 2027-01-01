@@ -151,15 +151,35 @@ echo '{"name": "@o/r", "publishConfig": {"registry": "https://x/", "tag": "lates
 pack package/package.json
 send "$new"
 is 'its own wishes for the registry go' "$code $(tar -xzOf "$root/sent/o-r-1.0.0-dev.2.tgz" package/package.json | jq -c 'keys')" '0 ["gitHead","name","version"]'
-echo '{"name": "@o/r", "dependencies": {"@x/y": "1.0.0"}, "peerDependencies": {"@o/r": "0.0.0", "z": "^2"}, "devDependencies": {"@o/r": "0.0.0"}}' >package/package.json
+
+# --- a page that needs the engine of the same run
+mkdir -p "$root/made/page"
+echo '{"name": "@o/page", "dependencies": {"@x/y": "1.0.0"}, "peerDependencies": {"@o/r": "0.0.0", "z": "^2"}, "devDependencies": {"@o/r": "file:../web"}}' >package/package.json
+tar -czf "$root/made/page/package.tgz" package/package.json
+echo '{"name": "@o/r"}' >package/package.json
 pack package/package.json
-send "$new"
-is 'another of the same run is asked for by its number' "$code $(tar -xzOf "$root/sent/o-r-1.0.0-dev.2.tgz" package/package.json | jq -c '[.dependencies, .peerDependencies]')" '0 [{"@x/y":"1.0.0"},{"@o/r":"1.0.0-dev.2","z":"^2"}]'
-echo '{"name": "@o/r", "peerDependencies": {"@o/gone": "0.0.0"}}' >package/package.json
-pack package/package.json
-send "$new"
-is 'one that is not made here ends the run' "$code$calls" 1
-holds 'and is named' "$out" '@o/gone 0.0.0 does not go out with it'
+both() { # both <answers> [tag]
+  printf '%s\n' "$1" >"$ANSWERS"
+  : >"$CALLS"
+  rm -rf "$root/sent"
+  out=$(PATH=$root/bin:$PATH PACKAGES='[{"dir":"page","name":"@o/page","version":"1.0.0-dev.2","tag":"'"${2:-dev}"'"},{"dir":"web","name":"@o/r","version":"1.0.0-dev.2","tag":"'"${2:-dev}"'"}]' bash "$configs/npm.sh" "$root/made" "$root/sent" 2>&1) && code=0 || code=$?
+  calls=$(grep '^\[' "$CALLS" | jq -r '.[0]' | xargs)
+}
+there=$'@o%2fpage/1.0.0-dev.2 404 {}\n@o%2fpage 200 {}\n@o%2fr/1.0.0-dev.2 404 {}\n'
+both "$there@o%2fr 200 {}"
+is 'the one that is needed goes first' "$code $calls" '0 @o/r @o/page'
+is 'and is asked for by its number' "$(tar -xzOf "$root/sent/o-page-1.0.0-dev.2.tgz" package/package.json | jq -c '[.dependencies, .peerDependencies]')" '[{"@x/y":"1.0.0"},{"@o/r":"1.0.0-dev.2","z":"^2"}]'
+sum=sha512-$(printf there | openssl dgst -sha512 -binary | base64 -w0)
+both "@o%2fpage/1.0.0-dev.2 404 {}
+@o%2fpage 200 {}
+@o%2fr/1.0.0-dev.2 200 {\"gitHead\":\"0123456789abcdef\",\"dist\":{\"tarball\":\"https://x/r.tgz\",\"integrity\":\"$sum\"}}
+https://x/r.tgz 200 there"
+is 'a second start sends only what is missing' "$code $calls $(tar -xzOf "$root/sent/o-page-1.0.0-dev.2.tgz" package/package.json | jq -r '.peerDependencies["@o/r"]')" '0 @o/page 1.0.0-dev.2'
+both "$there@o%2fr 404 {}"
+is 'without the one it needs it stays out' "$code $calls" '0 '
+holds 'and that is told' "$out" '::warning title=Left out::@o/page'
+both "$there@o%2fr 404 {}" latest
+is 'a stable version ends there' "$code $calls" '1 '
 ln -s "$root/outside" numbered
 pack numbered package/package.json
 send "$new"

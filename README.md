@@ -124,7 +124,7 @@ The `Dockerfile` of `build` begins with `FROM ghcr.io/escarcelle/<repository>-ba
 Every folder whose `package.json` has a name and does not say `"private": true` is an npm package that is published. If it lies in a Go module or beside a `Dockerfile`, it gets the number of that part. Otherwise it has numbers of its own, `folder/v1.0.0-dev.1`.
 
 - The version in `package.json` does not count, leave it at `0.0.0`. The number and the commit (`gitHead`) are written into the package after it was packed.
-- A package that needs another one of the same number asks for it as `0.0.0` in `peerDependencies` or `dependencies`, and for its tests as `file:../<folder>` in `devDependencies`. The number of both is written in there too, so nobody mixes two that were never tested together.
+- A package that needs another one of the same number asks for it as `0.0.0` in `peerDependencies` or `dependencies`, and for its tests as `file:../<folder>` in `devDependencies`, with `install-links=true` in its `.npmrc`. The number of the other one is written in there too, so nobody mixes two that were never tested together. It is published after the one it needs, and stays out when that one does.
 - `"repository"` has to be `{"type": "git", "url": "git+https://github.com/escarcelle/<repository>.git", "directory": "<folder>"}`, because npm compares it with the repository that publishes.
 - The package's own `prepack` runs, in a job that cannot publish anything. Without one, a change to `devDependencies` or the lock file alone makes no new version.
 - Nobody has a key: npm asks GitHub which workflow of which repository this is ([trusted publishing](https://docs.npmjs.com/trusted-publishers)), and shows it on the page of each version.
