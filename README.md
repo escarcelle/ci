@@ -24,7 +24,7 @@ Two things wait for the night, or for a run that somebody starts by hand, becaus
 | Python scripts, with every change | ruff with its usual rules, or those of a `ruff.toml` in the repository |
 | `Dockerfile`, and those in `images/` | hadolint, a build, the repository's own tests of the image, and a search for passwords in it. A serious hole that the request brings into the image is a warning |
 | `alerts/`, `docs/monitoring.md` and `grafana-dashboard*.json` | promtool with its tests, lokitool, whether the page lists exactly the alerts there are, and [the dashboard check](https://github.com/cplieger/ci/blob/main/docs/workflows.md#the-dashboard-check) |
-| `tests/perf/plan.json`, with each change of a Go module or a web page | [the speed test](https://github.com/cplieger/ci/blob/main/docs/workflows.md): the program or its page may not be slower than the last points of `dev` in the branch `perf-trend`. The repository adds a point each day with a workflow of its own, `perf-trend.yaml` |
+| `tests/perf/plan.json`, with each change of a Go module or a web page | [the speed test](https://github.com/cplieger/ci/blob/main/docs/workflows.md#the-performance-gate): the program or its page may not be slower than the last points of `dev` in the branch `perf-trend`. The repository adds a point each day with a workflow of its own, `perf-trend.yaml` |
 | Markdown, with every change | markdownlint, and lychee for the links inside the repository |
 
 A web package may say more in its `package.json`:
