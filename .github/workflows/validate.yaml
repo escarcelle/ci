@@ -587,12 +587,20 @@ jobs:
           }
       - id: dashboards
         if: ${{ !cancelled() && hashFiles('grafana-dashboard*.json') != '' }}
-        run: echo "files=$(echo grafana-dashboard*.json)" >>"$GITHUB_OUTPUT"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          echo "files=$(echo grafana-dashboard*.json)" >>"$GITHUB_OUTPUT"
+          # A dashboard keeps its name, or Grafana shows it twice. But a repository that gets a
+          # new name, the first line of its NOTICE, gives it to its dashboards too.
+          if [ -n "$BASE" ] && git fetch -q --depth 1 origin "$BASE" && git show "$BASE:NOTICE" >"$RUNNER_TEMP/notice" && ! cmp -s <(head -1 NOTICE) <(head -1 "$RUNNER_TEMP/notice"); then BASE=; fi
+          echo "base=$BASE" >>"$GITHUB_OUTPUT"
       # Its 2,400 lines move here when the personal ci ends.
       - if: ${{ !cancelled() && steps.dashboards.outputs.files != '' }}
         uses: cplieger/ci/actions/dashboard-check@12b8c56056f57eb80930345a053a7f52949af225 # v3.84.13
         with:
           path: ${{ steps.dashboards.outputs.files }}
+          base-ref: ${{ steps.dashboards.outputs.base }}
 
   # Style, and the links inside the repository. Links to other sites may die
   # any day, so they are not looked at here.
