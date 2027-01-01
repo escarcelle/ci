@@ -19,6 +19,12 @@
   "npmrc": "min-release-age=3\nmin-release-age-exclude[]=@escarcelle/*\nmin-release-age-exclude[]=@cplieger/*",
   "toolSettings": { "minimumReleaseAgeExcludeSecurityUpdates": true },
   "ignorePaths": ["**/node_modules/**", "**/bower_components/**", "**/vendor/**", "**/examples/**", "**/__tests__/**", "**/test/**", "**/tests/**", "**/__fixtures__/**", "**/fixtures/**", "**/testdata/**"],
+  "docker-compose": {
+    "description": "The examples and the tests of docs are what people copy and what starts it, so here these two folders count.",
+    "managerFilePatterns": ["/(^|/)[^/]+\\.compose\\.ya?ml$/"],
+    "ignorePaths": ["**/node_modules/**", "**/bower_components/**", "**/vendor/**", "**/fixtures/**", "**/testdata/**"]
+  },
+  "dockerfile": { "ignorePaths": ["**/node_modules/**", "**/bower_components/**", "**/vendor/**", "**/fixtures/**", "**/testdata/**"] },
   "prConcurrentLimit": 0,
   "prHourlyLimit": 0,
   "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths"],
@@ -90,6 +96,13 @@
         "# renovate: datasource=(?<datasource>custom\\.kiro-cli-arm64) depName=(?<depName>\\S+)\\s+KIRO_CLI_SHA256_ARM64=\"(?<currentDigest>[0-9a-f]{64})\" # kiro-cli (?<currentValue>\\S+)"
       ],
       "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "A page that shows an example of Docker Compose names the same image as the example.",
+      "managerFilePatterns": ["/^docs/[^/]+\\.md$/"],
+      "matchStrings": ["\\n\\s+image: (?<depName>[a-z0-9./_-]+):(?<currentValue>[A-Za-z0-9._-]+)\\n"],
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
@@ -260,6 +273,11 @@
       "matchUpdateTypes": ["digest"],
       "groupName": null,
       "automerge": false
+    },
+    {
+      "description": "An example names a version that people can read, without a digest.",
+      "matchFileNames": ["docs/**", "examples/**", "tests/**"],
+      "pinDigests": false
     },
     {
       "description": "compose.yaml is an example for people who run the image, and names its main version.",
