@@ -259,6 +259,14 @@ func (r *repo) monitors(f string) bool {
 	return monitoring.MatchString(f) || path.Ext(f) == ".yaml" && slices.Contains(r.files, "alerts/promql_test.yaml")
 }
 
+var script = regexp.MustCompile(`\.sh$|^tests/image-smoke\.conf$`)
+
+// scripts reports whether f counts for the shell scripts. Tests of a repository's own may
+// read any file: the alerts, the templates of a store, a Dockerfile.
+func (r *repo) scripts(f string) bool {
+	return script.MatchString(f) || slices.Contains(r.files, "tests/shell/run.sh")
+}
+
 // plan writes the parts a pull request has to check.
 func plan(r *repo, base string, out io.Writer) error {
 	changed, all, err := r.since(base)
@@ -281,7 +289,7 @@ func plan(r *repo, base string, out io.Writer) error {
 	anyOf := func(is func(string) bool) bool {
 		return slices.ContainsFunc(changed, is) || all && slices.ContainsFunc(r.files, is)
 	}
-	shell := anyOf(regexp.MustCompile(`\.sh$|^tests/image-smoke\.conf$`).MatchString)
+	shell := anyOf(r.scripts)
 	alerts := anyOf(r.monitors)
 	// Any file may be the one a text links to.
 	texts := slices.ContainsFunc(r.files, func(f string) bool { return strings.HasSuffix(f, ".md") })
