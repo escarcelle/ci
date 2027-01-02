@@ -73,15 +73,18 @@ var licences = map[string]string{
 	"MPL-2.0":    "e8ba82e63ba908724aaee6043943c5a2629b9ebf1af581ea0eea19a713123685",
 }
 
-// another reports whether text is the whole licence that the package.json in dir names, and
-// root is not: a font among programs has one of its own.
-func (r *repo) another(dir string, text, root []byte) bool {
-	name, _ := r.npm[dir].License.(string)
+// licensed reports whether text is the licence of the package in dir: the whole text of the
+// one its package.json names, when root is another, as for a font among programs, and
+// otherwise a copy of root.
+func (r *repo) licensed(dir string, text, root []byte) bool {
 	sum := func(b []byte) string {
 		return fmt.Sprintf("%x", sha256.Sum256(bytes.Join(bytes.Fields(b), []byte(" "))))
 	}
-	want, ok := licences[name]
-	return ok && sum(text) == want && sum(root) != want
+	name, _ := r.npm[dir].License.(string)
+	if want, ok := licences[name]; ok && sum(root) != want {
+		return sum(text) == want
+	}
+	return bytes.Equal(text, root)
 }
 
 // copies compares the licence and the notice of each package below the root with those at
@@ -100,8 +103,8 @@ func (r *repo) copies() ([]string, error) {
 			if err != nil {
 				return nil, err
 			}
-			if len(b) == 0 || !bytes.Equal(b, root) && (name != licenceFile || !r.another(dir, b, root)) {
-				faults = append(faults, fault(file, "It has to be a copy of the %s at the top, because %s is published by itself", name, dir))
+			if len(b) == 0 || name == noticeFile && !bytes.Equal(b, root) || name == licenceFile && !r.licensed(dir, b, root) {
+				faults = append(faults, fault(file, "It has to be a copy of the %s at the top, or the whole text of another licence that its package.json names, because %s is published by itself", name, dir))
 			}
 		}
 	}

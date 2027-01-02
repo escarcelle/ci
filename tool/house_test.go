@@ -55,8 +55,10 @@ func TestHouseNamesEachBrokenRule(t *testing.T) {
 				"c/LICENSE", string(apache), "c/NOTICE", goodNotice,
 				"d/package.json", `{"name": "@o/d", "license": "Apache-2.0", "repository": {"url": "git+https://github.com/o/r.git", "directory": "d"}}`,
 				"d/LICENSE", string(apache[:len(apache)/2]), "d/NOTICE", goodNotice,
+				"e/package.json", `{"name": "@o/e", "license": "Apache-2.0", "repository": {"url": "git+https://github.com/o/r.git", "directory": "e"}}`,
+				"e/LICENSE", "Mozilla Public License Version 2.0\n...", "e/NOTICE", goodNotice,
 			},
-			want: []string{"a/LICENSE", "b/LICENSE", "c/LICENSE", "d/LICENSE"},
+			want: []string{"a/LICENSE", "b/LICENSE", "c/LICENSE", "d/LICENSE", "e/LICENSE"},
 		},
 		"web packages npm would refuse": {
 			files: []string{
