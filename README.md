@@ -141,7 +141,7 @@ npm publish --access public
 npm trust github @escarcelle/<package> --repo escarcelle/<repository> --file release.yaml --allow-publish
 ```
 
-The empty `0.0.0` stays `@latest` until the first stable version, so nobody gets a test version without asking for `@dev`. The entry of the last line ends by itself when it is not used within two days, so start `release.yaml` by hand right after it, with `rebuild`. The next merge notices as well that npm lacks the newest version of a package, and makes one more. If npm refuses that one too, look why, and then start it by hand with `rebuild`.
+The empty `0.0.0` stays `@latest` until the first stable version, so nobody gets a test version without asking for `@dev`. The entry of the last line ends by itself when it is not used within two days, so start `release.yaml` by hand right after it, with `rebuild`. One that has ended is still in the way of a new one: `npm trust list @escarcelle/<package>` shows its id, and `npm trust revoke --id <id> @escarcelle/<package>` takes it away. The next merge notices as well that npm lacks the newest version of a package, and makes one more. If npm refuses that one too, look why, and then start it by hand with `rebuild`.
 
 ### The version an app shows
 
