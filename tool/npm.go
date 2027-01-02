@@ -19,6 +19,7 @@ type npmPackage struct {
 	Name       string
 	Scripts    map[string]string
 	Repository json.RawMessage
+	License    any // an object in old packages
 	Private    bool
 }
 

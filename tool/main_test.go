@@ -312,6 +312,15 @@ func TestEachOldVersionThatGoWouldFindIsInTheWayOfALibrary(t *testing.T) {
 	h.want(numbers(`["v1.0.0-dev.8"]`, ""), "number", dev)
 }
 
+func TestAnAppKeepsItsOldVersionsUntilItNeedsTheirNumbers(t *testing.T) {
+	h := newHistory(t)
+	h.commit("NOTICE", strings.Replace(goodNotice, "github.com/o/", "github.com/before/", 1), "go.mod", root, "a.go", "1", "Dockerfile", "1")
+	h.git("tag", "v1.0.0")
+	h.git("tag", "v1.2.0")
+	h.commit("NOTICE", goodNotice)
+	h.want(numbers(`["v1.0.0-dev.1"]`, "v1.0.0-dev.1"), "number", dev)
+}
+
 func TestAnOldNumberInTheWayIsNamed(t *testing.T) {
 	h := newHistory(t)
 	h.commit("go.mod", "module example.com/before\n", "a.go", "1")

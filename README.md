@@ -12,7 +12,7 @@ Two things wait for the night, or for a run that somebody starts by hand, becaus
 
 | Part | Checks |
 | --- | --- |
-| Every repository | actionlint, zizmor, gitleaks over each commit of a request, at most 0.55 lines of comment for each line of code and none that names a paper readers cannot open, no dependency with a serious known hole that the request brings (dependency review), and our own rules: the form of the `NOTICE`, a copy of it and of the `LICENSE` in the folder of each package that is published by itself, the name and the `repository` npm wants in a `package.json`, no file of wiregen that no module makes, no `replace` or `exclude` in the `go.mod` of a library, and, in what a request adds under `docs/`, no heading such as "Upgrading to v2.0.0" and no version that is not out |
+| Every repository | actionlint, zizmor, gitleaks over each commit of a request, at most 0.55 lines of comment for each line of code and none that names a paper readers cannot open, no dependency with a serious known hole that the request brings (dependency review), and our own rules: the form of the `NOTICE`, a copy of it and of the `LICENSE` in the folder of each package that is published by itself (an npm package whose `package.json` names another licence has the text of that one), the name and the `repository` npm wants in a `package.json`, no file of wiregen that no module makes, no `replace` or `exclude` in the `go.mod` of a library, and, in what a request adds under `docs/`, no heading such as "Upgrading to v2.0.0" and no version that is not out |
 | Every request | a title that begins with the kind of change, such as `feat` or `fix(web)`, because the release page sorts by it |
 | YAML and TOML files, with every change | whether they can be read, and no key twice |
 | Each Go module | `go mod tidy`, no circle through another repository of ours, none of our libraries under its old and its new name at once, tests, 20 minutes at most for each package, SQLite with the libc it was translated for, golangci-lint, known holes (govulncheck), which only the night fails for, files made by a generator that uses wiregen, and the licences of what it uses. What others can call in its newest stable version has to stay as it is, except in a new main version or by a line in `api-accept.txt` beside the `go.mod`. In a repository that is not under the GPL itself, one like the GPL stops the request. An exception is its name, such as `LGPL-3.0-only`, in a file `.trivyignore` of the module, below a comment that says why |
@@ -193,12 +193,12 @@ The branch `badges` of a repository holds what its README can show with [shields
 
 Its numbers begin again below `v1.0.0` by themselves, with the commit that brings the new name: for a Go module the path in its `go.mod`, for everything else the address of the repository in the `NOTICE`. The versions before do not count any more, and stay with their pages and links.
 
-Some old tags are in the way of the new name, and no version is made before they are renamed:
+Some old tags are in the way of the new name, and no version that meets them is made before they are renamed:
 
 - In a Go library each old tag of its main version, so `v0` and `v1` for a path without `/v2` at its end, test versions too. Go's store takes every tag it finds for a version of the new path, and keeps it for ever.
-- In everything else only the stable `v1.0.0`, `v1.0.1` and so on, whose numbers will be needed again.
+- In everything else an old stable `v1.0.0` is in the way of the new `v1.0.0` alone, and not of its test versions. So the links to its files work until then.
 
-Rename `v1.0.0` to `legacy/v1.0.0`, and a module's `folder/v1.0.0` to `legacy/folder/v1.0.0`: make the new tag, give the release page to it, then delete the old tag. The page gets another address. The rules of `settings/apply.sh` forbid it for stable versions, so do it before they are set. For a Go library do it before the new path leads to the repository. Whoever uses the old path still gets every version from Go's store.
+Rename `v1.0.0` to `legacy/v1.0.0`, and a module's `folder/v1.0.0` to `legacy/folder/v1.0.0`: make the new tag, give the release page to it, then delete the old tag. The page gets another address. The rules of `settings/apply.sh` let nobody delete a version. In a Go library do it before they are set, and before the new path leads to the repository. In an app it comes right before its first stable version, all old stable `v1.*` at once: only an owner can let that one rule rest, and sets it again with `settings/apply.sh`. Whoever uses the old path still gets every version from Go's store.
 
 A number is never given twice: the first one is `v1.0.0-dev.1`, and where there was a `v1.0.0-dev.12` already, now under `legacy/`, it is `v1.0.0-dev.13`.
 
