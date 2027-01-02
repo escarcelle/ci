@@ -432,7 +432,7 @@ jobs:
             true) gh release delete "$VERSION" -R "$GITHUB_REPOSITORY" --yes ;;
           esac
           gh release create "$VERSION" -R "$GITHUB_REPOSITORY" --verify-tag --title "$VERSION" --draft --prerelease \
-            --notes 'A test version, to try what comes with the next stable one.' --generate-notes
+            --notes 'A test version, to try what comes with the next stable one.'
           echo "programs=$VERSION" >>"$GITHUB_OUTPUT"
 
       - name: Write the release page
@@ -609,7 +609,8 @@ jobs:
           PROOF: ${{ steps.proof.outputs.bundle-path }}
           VERSION: ${{ needs.publish.outputs.programs }}
         run: |
-          [ "$(gh release view "$VERSION" --json isDraft --jq .isDraft)" = true ] || { echo 'it is shown already'; exit 0; }
+          draft=$(gh release view "$VERSION" --json isDraft --jq .isDraft)
+          [ "$draft" = true ] || { echo 'it is shown already'; exit 0; }
           cp "$PROOF" "$RUNNER_TEMP/programs/attestation-programs.jsonl"
           gh release upload "$VERSION" --clobber "$RUNNER_TEMP"/programs/*
           # Asked now, because a newer version can have come while this one was repaired.
