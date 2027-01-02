@@ -15,6 +15,14 @@ licences() {
     fs --quiet --scanners license --severity HIGH,CRITICAL --exit-code 1 .
 }
 
+# Ends with an error when a file in this folder sets something up in a way known to be weak.
+# DS-0002 is left out: some programs have to run as root.
+weak() {
+  echo DS-0002 >"$RUNNER_TEMP/known"
+  docker run --rm -w /here -v "$PWD:/here:ro" -v "$RUNNER_TEMP/known:/known:ro" -v "$RUNNER_TEMP/trivy:/root/.cache" "$TRIVY" \
+    fs --quiet --ignorefile /known --scanners misconfig --severity HIGH,CRITICAL --exit-code 1 .
+}
+
 # Serious holes that an update of their part closes: "CVE-2026-1 libcrypto3".
 holes() { # <image>
   trivy --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --format json "$1" \
