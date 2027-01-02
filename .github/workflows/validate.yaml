@@ -645,8 +645,12 @@ jobs:
       # check move here when the personal ci ends.
       - name: The table of ports in docs/hardening.md
         if: ${{ !cancelled() && github.repository == 'escarcelle/docs' }}
+        env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
         run: |
-          git clone -q --depth 1 --branch "$PERSONAL" https://github.com/cplieger/ci "$RUNNER_TEMP/personal"
+          # shellcheck source=/dev/null
+          . "$CONFIGS/again.sh"
+          again git -c advice.detachedHead=false clone -q --depth 1 --branch "$PERSONAL" https://github.com/cplieger/ci "$RUNNER_TEMP/personal"
           pip install -q "PyYAML==$PYYAML"
           python "$RUNNER_TEMP/personal/scripts/ports-check.py" --github "$RUNNER_TEMP/personal/ports.yaml" --table docs/hardening.md
 
