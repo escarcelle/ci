@@ -68,7 +68,8 @@ func TestLatestIsAskedOfTheVersionItself(t *testing.T) {
 	h.git("branch", "-D", "release/1.2")
 	h.git("checkout", "-q", "v1.2.2")
 	h.want("false\n", "latest", "v1.2.2")
-	h.refused("a test version", "latest", "v1.3.0-dev.1")
+	h.want("false\n", "latest", "v1.4.0-dev.1")
+	h.refused("a word", "latest", "newest")
 	h.refused("a folder without versions", "latest", "sub/v1.0.0")
 }
 
@@ -345,4 +346,23 @@ func TestOwnerAndName(t *testing.T) {
 			t.Errorf("ownerAndName(%q) = %q", url, got)
 		}
 	}
+}
+
+func TestNumberNamesTheVersionWhosePageOffersPrograms(t *testing.T) {
+	with := func(version, answer string) string {
+		return strings.NewReplacer("programs=\n", "programs="+version+"\n", "work=false", "work=true").Replace(answer)
+	}
+	h := newHistory(t)
+	h.commit("go.mod", root, "cmd/x/main.go", "package main", ".go-programs", "./cmd/x\n", "sub/go.mod", nested, "sub/a.go", "package sub")
+	h.want(with("v1.0.0-dev.1", numbers(`["v1.0.0-dev.1","sub/v1.0.0-dev.1"]`, "")), "number", dev)
+	h.git("tag", "v1.0.0-dev.1")
+	h.git("tag", "sub/v1.0.0-dev.1")
+	h.want(with("v1.0.0-dev.1", numbers("[]", "")), "number", dev) // started again
+	h.git("tag", "v1.0.0")
+	h.git("tag", "sub/v1.0.0")
+	h.want(with("v1.0.0", stable("[]", "", "", "", "v1.0.0", "", true)), "number", "refs/tags/v1.0.0")
+	h.want(stable("[]", "", "", "", "sub/v1.0.0", "", false), "number", "refs/tags/sub/v1.0.0")
+
+	h.commit("sub/a.go", "package sub // 2")
+	h.want(numbers(`["sub/v1.1.0-dev.1"]`, ""), "number", dev)
 }
