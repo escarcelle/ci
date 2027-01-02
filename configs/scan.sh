@@ -15,6 +15,15 @@ licences() {
     fs --quiet --scanners license --severity HIGH,CRITICAL --exit-code 1 .
 }
 
+# What the files in this folder set up in a way known to be weak, such as a Dockerfile. Left out are
+# a program that runs as root (DS-0002), which some have to, and an image without a HEALTHCHECK
+# (DS-0026), which a compose file may have instead.
+weak() { # [<option of Trivy>...]
+  printf 'DS-0002\nDS-0026\n' >"$RUNNER_TEMP/known" \
+    && docker run --rm -v "$PWD:/here:ro" -v "$RUNNER_TEMP/known:/known:ro" -v "$RUNNER_TEMP/trivy:/root/.cache" "$TRIVY" \
+      fs --quiet --ignorefile /known --scanners misconfig "$@" /here
+}
+
 # Serious holes that an update of their part closes: "CVE-2026-1 libcrypto3".
 holes() { # <image>
   trivy --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --format json "$1" \

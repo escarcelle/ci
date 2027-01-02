@@ -22,7 +22,7 @@ Two things wait for the night, or for a run that somebody starts by hand, becaus
 | Shell scripts and `tests/image-smoke.conf` | shellcheck, shfmt, and `tests/shell/run.sh` where there is one. That one runs with every change, because it may read any file, and may call what the repository checks in its own way |
 | `renovate.json`, also in `.github/` | Renovate's own check of its settings |
 | Python scripts, with every change | ruff with its usual rules, or those of a `ruff.toml` in the repository |
-| `Dockerfile`, and those in `images/` | hadolint, a build, the repository's own tests of the image, and a search for passwords in it. A serious hole that the request brings into the image is a warning |
+| `Dockerfile`, and those in `images/` | hadolint, a build, the repository's own tests of the image, and a search for passwords in it. A serious hole that the request brings into the image is a warning. So is a setting known to be weak in a `Dockerfile` or a file for Kubernetes, Helm, Terraform and the like. `# trivy:ignore:<number>` above the line of a `Dockerfile` keeps it. A `compose.yaml` is not looked at |
 | `alerts/`, `docs/monitoring.md` and `grafana-dashboard*.json` | promtool with its tests, lokitool, whether the page lists exactly the alerts there are, and [the dashboard check](https://github.com/cplieger/ci/blob/main/docs/workflows.md#the-dashboard-check) |
 | `tests/perf/plan.json` with a set `pr`, on a pull request that changes a Go module or a web package, but not one into `release/…` | [the speed test](https://github.com/cplieger/ci/blob/main/docs/workflows.md#the-performance-gate): the program or its page may not be slower than the last points of `dev` in the branch `perf-trend`. The repository adds a point each day with a workflow of its own, `perf-trend.yaml` |
 | Markdown, with every change | markdownlint, and lychee for the links inside the repository |
@@ -68,9 +68,10 @@ GitHub's merge queue runs the same once more on the newest state of `dev` before
 
 ## What every night looks at
 
-Each night runs the full check again and looks at what is published. What it finds becomes an issue that closes by itself.
+Each night runs the full check again and looks at what is published. What it finds becomes an issue that closes by itself, or stands in the tab "Security" of a public repository.
 
-- **The image**, `:dev` and `:latest`, for amd64 and arm64: a new version comes out when a new build closes a serious hole, or after seven days when a package in it has changed. A serious hole that a new build does not close is an issue. All of them stand in the tab "Security" of the repository too.
+- **The image**, `:dev` and `:latest`, for amd64 and arm64: a new version comes out when a new build closes a serious hole, or after seven days when a package in it has changed. A serious hole that a new build does not close is an issue. All of them stand in the tab "Security" of the repository too. Until an app that moved here has a stable version here, the night looks at its last one from before the move too, for that tab alone.
+- **The same weak settings as at a request** stand in the tab "Security" for as long as they are there.
 - **The publications** and the timed workflows a repository has of its own: the newest run of each has to have ended well.
 - **What takes long** has a day of its own, see [What runs on some days only](#what-runs-on-some-days-only).
 

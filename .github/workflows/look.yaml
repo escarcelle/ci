@@ -392,6 +392,36 @@ jobs:
             | max_by(.createdAt) | select(.status == "completed" and .conclusion != "success") | "\(.headBranch): \(.url)"' "$RUNNER_TEMP/runs")
           [ -z "$failed" ] || { echo '::error::These publications failed. Repair what the run names, or start its failed jobs again. When a newer version took its place, delete the run:'; echo "$failed"; exit 1; }
 
+  # The tab "Security" of the repository lists them.
+  weak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: scan
+        uses: $/actions/scan
+      - name: Weak settings in the files
+        id: weak
+        env:
+          FUNCTIONS: ${{ steps.scan.outputs.functions }}
+          TRIVY: ${{ steps.scan.outputs.trivy }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # shellcheck source=/dev/null
+          . "$FUNCTIONS"
+          weak --format sarif >"$RUNNER_TEMP/weak.sarif"
+          [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true ] || echo listed=true >>"$GITHUB_OUTPUT"
+      - if: ${{ steps.weak.outputs.listed }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: ${{ runner.temp }}/weak.sarif
+          category: weak-settings
+
   # A repository may have timed workflows of its own. Nobody looks at them.
   timed:
     runs-on: ubuntu-latest
@@ -470,7 +500,23 @@ jobs:
           branch=$GITHUB_REF_NAME
           if [ "$NAME" = latest ]; then
             branch=$(git for-each-ref --format='%(refname:lstrip=3)' 'refs/remotes/origin/release/*' | sort -V | tail -1)
-            [ -n "$branch" ] || { echo 'no stable version yet'; exit 0; }
+            if [ -z "$branch" ]; then
+              # An app that moved here keeps its old tags, and people run its last stable version from
+              # before the move. No build here replaces that image, so only the tab "Security" lists it.
+              git tag --list 'v[0-9]*' >"$RUNNER_TEMP/tags"
+              if [ -n "$AT" ] || ! grep -vq -- - "$RUNNER_TEMP/tags"; then echo 'no stable version yet'; exit 0; fi
+              case ${GITHUB_REPOSITORY#*/} in
+                senechal) old=web-terminal-server ;;
+                senechal-kiro) old=web-terminal-kiro ;;
+                tocsin) old=knell ;;
+                *) old=${GITHUB_REPOSITORY#*/} ;;
+              esac
+              IMAGE=ghcr.io/cplieger/$old:latest
+              again docker pull -q "$IMAGE"
+              trivy --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --format sarif "$IMAGE" >"$RUNNER_TEMP/holes.sarif"
+              [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true ] || echo listed=true >>"$GITHUB_OUTPUT"
+              exit 0
+            fi
             [ -z "$AT" ] || git cat-file -e "origin/$branch:images/${AT#-}/Dockerfile" || { echo 'not in the stable version yet'; exit 0; }
           fi
           docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
@@ -550,7 +596,7 @@ jobs:
         run: mkdir -p "$RUNNER_TEMP/found" && bash "$CONFIGS/renew.sh" "$RUNNER_TEMP/found" "$KNOWN"
 
   tell:
-    needs: [days, fuzz, history, links, mutants, score, stryker, stryker-score, published, timed, image, renew]
+    needs: [days, fuzz, history, links, mutants, score, stryker, stryker-score, published, weak, timed, image, renew]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

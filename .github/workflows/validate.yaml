@@ -727,6 +727,23 @@ jobs:
           failed=
           for image in candidate $MORE; do trivy --scanners secret --exit-code 1 "$image" || failed="$failed $image"; done
           [ -z "$failed" ] || { echo "::error::These did not pass:$failed"; exit 1; }
+      # Only told, because its rules come from outside and change by themselves.
+      - name: Weak settings in the files of this repository
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          FUNCTIONS: ${{ steps.scan.outputs.functions }}
+          TRIVY: ${{ steps.scan.outputs.trivy }}
+        run: |
+          # shellcheck source=/dev/null
+          . "$FUNCTIONS"
+          code=0
+          weak --exit-code 7 || code=$?
+          case $code in
+            0) ;;
+            7) echo '::warning title=Weak settings::A file here sets something up in a way known to be weak. The step "Weak settings in the files of this repository" names it' ;;
+            *) echo '::warning title=Weak settings::Trivy could not look for them' ;;
+          esac
       # Only told, because the update that brings a hole may close a worse one.
       - name: Serious holes that the test image of now does not have
         if: ${{ !cancelled() }}

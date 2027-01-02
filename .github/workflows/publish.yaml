@@ -149,7 +149,7 @@ jobs:
       matrix:
         runner: [ubuntu-26.04, ubuntu-26.04-arm] # the same Docker on both
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 40 # a test may wait 21 minutes for a program its image loads first
     permissions:
       contents: read
       packages: read
