@@ -65,6 +65,23 @@ func (r *repo) notice(repository string) ([]string, error) {
 		name, "Copyright <year> cplieger", "https://github.com/"+repository)}, nil
 }
 
+// titles are how the texts of our licences begin.
+var titles = map[string]string{
+	"Apache-2.0":        "Apache License",
+	"MPL-2.0":           "Mozilla Public License",
+	"GPL-3.0-or-later":  "GNU GENERAL PUBLIC LICENSE",
+	"AGPL-3.0-or-later": "GNU AFFERO GENERAL PUBLIC LICENSE",
+}
+
+// another reports whether text is the licence that the package.json in dir names, and root
+// is not: a font among programs has one of its own.
+func (r *repo) another(dir string, text, root []byte) bool {
+	name, _ := r.npm[dir].License.(string)
+	title, ok := titles[name]
+	begins := func(b []byte) bool { return bytes.Contains(b[:min(len(b), 200)], []byte(title)) }
+	return ok && begins(text) && !begins(root)
+}
+
 // copies compares the licence and the notice of each package below the root with those at
 // the root: who loads the package gets only its own folder.
 func (r *repo) copies() ([]string, error) {
@@ -81,7 +98,7 @@ func (r *repo) copies() ([]string, error) {
 			if err != nil {
 				return nil, err
 			}
-			if len(b) == 0 || !bytes.Equal(b, root) {
+			if len(b) == 0 || !bytes.Equal(b, root) && (name != licenceFile || !r.another(dir, b, root)) {
 				faults = append(faults, fault(file, "It has to be a copy of the %s at the top, because %s is published by itself", name, dir))
 			}
 		}

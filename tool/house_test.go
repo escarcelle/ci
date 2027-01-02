@@ -32,6 +32,25 @@ func TestHouseNamesEachBrokenRule(t *testing.T) {
 			files: []string{"web/package.json", `{"name": "@o/r", "repository": {"url": "git+https://github.com/o/r.git", "directory": "web"}}`},
 			want:  []string{"web/LICENSE", "web/NOTICE"},
 		},
+		"a font with a licence of its own": {
+			files: []string{
+				"LICENSE", "Mozilla Public License Version 2.0\n...",
+				"font/package.json", `{"name": "@o/r-font", "license": "Apache-2.0", "repository": {"url": "git+https://github.com/o/r.git", "directory": "font"}}`,
+				"font/LICENSE", "\n      Apache License\n  Version 2.0", "font/NOTICE", goodNotice,
+			},
+		},
+		"packages whose licence is not the one they name": {
+			files: []string{
+				"LICENSE", "Mozilla Public License Version 2.0\n...",
+				"a/package.json", `{"name": "@o/a", "license": "MPL-2.0", "repository": {"url": "git+https://github.com/o/r.git", "directory": "a"}}`,
+				"a/LICENSE", "Mozilla Public License Version 2.0\n... changed", "a/NOTICE", goodNotice,
+				"b/package.json", `{"name": "@o/b", "license": "Apache-2.0", "repository": {"url": "git+https://github.com/o/r.git", "directory": "b"}}`,
+				"b/LICENSE", "MIT License", "b/NOTICE", goodNotice,
+				"c/package.json", `{"name": "@o/c", "repository": {"url": "git+https://github.com/o/r.git", "directory": "c"}}`,
+				"c/LICENSE", "Apache License", "c/NOTICE", goodNotice,
+			},
+			want: []string{"a/LICENSE", "b/LICENSE", "c/LICENSE"},
+		},
 		"web packages npm would refuse": {
 			files: []string{
 				"package.json", lib,
