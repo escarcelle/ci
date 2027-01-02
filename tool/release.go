@@ -100,6 +100,7 @@ func (r *repo) endLines(t tag, out io.Writer) error {
 func (r *repo) ready(t tag, p part, from, repository, commit string) error {
 	for _, check := range []func() error{
 		r.clean,
+		func() error { return r.inTheWay(p, t) },
 		func() error { return r.absent(t) },
 		func() error { return r.noTestParts(p) },
 		func() error { return addressed(p.Module, repository) },
