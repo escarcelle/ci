@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -8,6 +9,10 @@ import (
 const goodNotice = "r\nCopyright 2026 cplieger\nhttps://github.com/o/r\n"
 
 func TestHouseNamesEachBrokenRule(t *testing.T) {
+	apache, err := os.ReadFile("../LICENSE")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, c := range map[string]struct {
 		files []string
 		want  []string // the start of each line, up to the text
@@ -31,6 +36,29 @@ func TestHouseNamesEachBrokenRule(t *testing.T) {
 		"a web package without copies": {
 			files: []string{"web/package.json", `{"name": "@o/r", "repository": {"url": "git+https://github.com/o/r.git", "directory": "web"}}`},
 			want:  []string{"web/LICENSE", "web/NOTICE"},
+		},
+		"a font with a licence of its own": {
+			files: []string{
+				"LICENSE", "Mozilla Public License Version 2.0\n...",
+				"font/package.json", `{"name": "@o/r-font", "license": "Apache-2.0", "repository": {"url": "git+https://github.com/o/r.git", "directory": "font"}}`,
+				"font/LICENSE", string(apache), "font/NOTICE", goodNotice,
+			},
+		},
+		"packages whose licence is not the one they name": {
+			files: []string{
+				"LICENSE", "Mozilla Public License Version 2.0\n...",
+				"a/package.json", `{"name": "@o/a", "license": "MPL-2.0", "repository": {"url": "git+https://github.com/o/r.git", "directory": "a"}}`,
+				"a/LICENSE", "Mozilla Public License Version 2.0\n... changed", "a/NOTICE", goodNotice,
+				"b/package.json", `{"name": "@o/b", "license": "Apache-2.0", "repository": {"url": "git+https://github.com/o/r.git", "directory": "b"}}`,
+				"b/LICENSE", "MIT License", "b/NOTICE", goodNotice,
+				"c/package.json", `{"name": "@o/c", "repository": {"url": "git+https://github.com/o/r.git", "directory": "c"}}`,
+				"c/LICENSE", string(apache), "c/NOTICE", goodNotice,
+				"d/package.json", `{"name": "@o/d", "license": "Apache-2.0", "repository": {"url": "git+https://github.com/o/r.git", "directory": "d"}}`,
+				"d/LICENSE", string(apache[:len(apache)/2]), "d/NOTICE", goodNotice,
+				"e/package.json", `{"name": "@o/e", "license": "Apache-2.0", "repository": {"url": "git+https://github.com/o/r.git", "directory": "e"}}`,
+				"e/LICENSE", "Mozilla Public License Version 2.0\n...", "e/NOTICE", goodNotice,
+			},
+			want: []string{"a/LICENSE", "b/LICENSE", "c/LICENSE", "d/LICENSE", "e/LICENSE"},
 		},
 		"web packages npm would refuse": {
 			files: []string{
