@@ -2,14 +2,14 @@
 
 Settings for [ESLint](https://eslint.org), [Prettier](https://prettier.io), [Stylelint](https://stylelint.io) and [html-validate](https://html-validate.org) that the packages of [escarcelle](https://github.com/escarcelle) share.
 
-It is not on npm yet. Until then, run `npm pack ./packages/lint-config` in a clone of this repository, and install the file it makes in place of the name `@escarcelle/lint-config` below.
+It has test versions only so far, so install it as `@dev`.
 
 ## Install
 
 You need Node.js 24.15 or newer.
 
 ```sh
-npm install --save-dev @escarcelle/lint-config eslint@10 prettier@3 typescript@6
+npm install --save-dev @escarcelle/lint-config@dev eslint@10 prettier@3 typescript@6
 ```
 
 A package with stylesheets also needs `stylelint@18` and `stylelint-config-standard@41`, one with HTML pages `html-validate@11`. ESLint reads your types with TypeScript 6, because [typescript-eslint](https://typescript-eslint.io) cannot use version 7 yet. A package that compiles with version 7 installs version 6 beside it, as `typescript@npm:@typescript/typescript6@6`, which has no command `tsc`.

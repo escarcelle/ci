@@ -95,9 +95,9 @@ while IFS=$'\t' read -r dir name version tag; do
   sent+=("$address/$version")
 done <"$work/turn"
 
-# npm looks through a new version before it shows it. Until then the next run, which waits
-# for this one, would take it for missing.
-end=$((SECONDS + ${PATIENCE:-600}))
+# npm looks through a new version before it shows it, for up to eight minutes on 2 January 2027.
+# Until then the next run, which waits for this one, would take it for missing.
+end=$((SECONDS + ${PATIENCE:-900}))
 for address in "${sent[@]}"; do
   until [ "$(curl -s --max-time 20 -o /dev/null -w '%{http_code}' "$registry/$address")" = 200 ]; do
     [ "$SECONDS" -lt "$end" ] || {
