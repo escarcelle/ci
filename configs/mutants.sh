@@ -3,10 +3,7 @@
 # The folder holds a report of gremlins for each Go module, with its `dir` added, or what
 # `stryker.sh report` made of each web package. RUN is the page of this run. The issue
 # closes when nothing is left to say. TITLE, BADGE and MARK are other words for them.
-#
-# For Go it runs in the repository and leaves out what .github/no-difference.txt names: on
-# each line a place, and the reason why a change there makes no difference. A place goes by
-# its function and by what stands on its line, so it never covers another one.
+# For Go it runs in the repository, whose no-difference.txt counts (no-difference.py).
 set -euo pipefail
 
 title=${TITLE:-Changes that no test notices}
@@ -15,25 +12,7 @@ mark=${MARK:-'a line in `.github/no-difference.txt` with the name of the place, 
 found=$(mktemp -d)
 find "$1" -name '*.json' -exec cat {} + | jq -s . >"$found/all"
 : >"$found/faults"
-if [ -z "${TITLE:-}" ]; then
-  jq -r '.[] | (if .dir == "." then "" else "\(.dir)/" end) as $dir | .files[].mutations[]
-    | select(.status | IN("KILLED", "SKIPPED") | not) | [$dir + .id, .line] | @tsv' "$found/all" \
-    | while IFS=$'\t' read -r id line; do
-      printf '%s\t%s@%s\n' "$id" "$id" "$(sed -n "${line}p" "${id%%:*}" | tr -d '[:space:]' | sha256sum | cut -c1-6)"
-    done | jq -Rn '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}' >"$found/places"
-  known=.github/no-difference.txt
-  [ -f "$known" ] || known=/dev/null
-  jq --slurpfile places "$found/places" --rawfile known "$known" '
-    [$known | splits("\n") | select(test("^\\s*(#|$)") | not) | [splits("\\s+") | select(. != "")] | {place: .[0], why: (length > 1)}] as $known
-    | map((if .dir == "." then "" else "\(.dir)/" end) as $dir | .files[].mutations |= map(. + {place: $places[0][$dir + .id]}))
-    | [.[].files[].mutations[].place | values] as $there
-    | {all: map(.files[].mutations |= map(select(.place as $p | any($known[]; .why and .place == $p) | not))),
-       faults: [$known[] | if .why | not then "- `\(.place)` has no reason, so it does not count."
-         elif .place as $p | any($there[]; . == $p) then empty
-         else "- `\(.place)` is gone, or a test notices it now. Take its line out." end]}' "$found/all" >"$found/both"
-  jq .all "$found/both" >"$found/all"
-  jq -r '.faults | if . == [] then empty else "\n### .github/no-difference.txt\n", .[] end' "$found/both" >"$found/faults"
-fi
+[ -n "${TITLE:-}" ] || python3 -I "$(dirname "$0")/no-difference.py" "$found/all" >"$found/faults"
 jq -r --arg at "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob" --arg commit "$GITHUB_SHA" '
   def code: gsub("\\s+"; " ") | sub("^ "; "") | gsub("`(?=`)"; "` ") | if length > 160 then .[:160] + " …" else . end | "`` \(.) ``";
   [.[] | .dir as $dir | (.commit // $commit) as $commit | .files[].mutations[] | {$commit, file: (if $dir == "." then "" else "\($dir)/" end + (.id | split(":")[0]))} + .] as $all

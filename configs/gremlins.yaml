@@ -1,6 +1,6 @@
 # Which small changes the mutation tests make to a Go program, for every repository.
 # A place where a change makes no difference stands in the repository's own
-# .github/no-difference.txt (mutants.sh).
+# .github/no-difference.txt (no-difference.py).
 mutants:
   invert-bitwise:
     enabled: true

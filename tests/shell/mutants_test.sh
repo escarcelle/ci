@@ -46,8 +46,8 @@ tell() { # tell <lines of no-difference.txt>: what becomes of the issue, and its
   cat "$root/orders"
   sed -n '/^[#-]/p' "$root/issue"
 }
-a=a.go:f:CONDITIONALS_BOUNDARY#1@$(printf 'funcf(nint)bool{returnn>1}' | sha256sum | cut -c1-6)
-b=tool/b.go:ARITHMETIC_BASE#1@$(printf 'varroom=2*3' | sha256sum | cut -c1-6)
+a=a.go:f:CONDITIONALS_BOUNDARY@$(printf 'funcf(nint)bool{returnn>1}' | sha256sum | cut -c1-6)
+b=tool/b.go:ARITHMETIC_BASE@$(printf 'varroom=2*3' | sha256sum | cut -c1-6)
 entry_a="### a.go
 - [Line 3, column 5](https://s/o/r/blob/c1/a.go#L3), conditionals-boundary \`$a\`"
 entry_b="### tool/b.go
@@ -73,10 +73,18 @@ $entry_b
 - \`$b\` has no reason, so it does not count."
 printf 'package main\n\nvar  room  =  2 * 3\n' >tool/b.go
 is 'other spaces are the same line' "$(tell "$b room" | grep -c tool/b.go)" 0
+printf 'package main\n\nvar more = 1 * 1\n\nvar room = 2 * 3\n' >tool/b.go
+cp "$root/found/1.json" "$root/kept"
+report tool '[["b.go:ARITHMETIC_BASE#1", "ARITHMETIC_BASE", "KILLED", 3], ["b.go:ARITHMETIC_BASE#2", "ARITHMETIC_BASE", "LIVED", 5]]' >"$root/found/1.json"
+is 'a line that has moved, behind another of its kind, keeps its name' "$(tell "$b room" | grep -c tool/b.go)" 0
+printf 'package main\n\nvar room = 2 * 3\n\nvar room = 2 * 3\n' >tool/b.go
+is 'the second of two equal lines has a name of its own' "$(tell "$b room" | grep -o "\`tool/b.go.*")" "\`$b#2\`
+\`$b\` is gone, or a test notices it now. Take its line out."
+mv "$root/kept" "$root/found/1.json"
 printf 'package main\n\nvar room = 4 * 3\n' >tool/b.go
 is 'another line is another place, and the old one goes' "$(tell "$b room" | sed "s/@[0-9a-f]*\`\$/@new\`/" | tail -4)" \
   "### tool/b.go
-- [Line 3, column 5](https://s/o/r/blob/c1/tool/b.go#L3), arithmetic-base \`tool/b.go:ARITHMETIC_BASE#1@new\`
+- [Line 3, column 5](https://s/o/r/blob/c1/tool/b.go#L3), arithmetic-base \`tool/b.go:ARITHMETIC_BASE@new\`
 ### .github/no-difference.txt
 - \`$b\` is gone, or a test notices it now. Take its line out."
 printf 'package main\n\nvar room = 2 * 3\n' >tool/b.go
