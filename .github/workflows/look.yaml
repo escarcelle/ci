@@ -225,7 +225,12 @@ jobs:
           cp "$CONFIGS/gremlins.yaml" "$RUNNER_TEMP/gremlins.yaml"
           [ -z "$WITHOUT" ] || printf "    - '%s'\n" "$WITHOUT" >>"$RUNNER_TEMP/gremlins.yaml"
           "$RUNNER_TEMP/gremlins" unleash --config "$RUNNER_TEMP/gremlins.yaml" --output "$RUNNER_TEMP/report"
-          jq -c --arg dir "$DIR" '. + {$dir}' "$RUNNER_TEMP/report" >"$RUNNER_TEMP/mutants.json"
+          # mutants.sh knows a place by its line and the one above it.
+          jq -r '.files[].file_name' "$RUNNER_TEMP/report" | while IFS= read -r file; do
+            jq -Rsc --arg file "$file" '{($file): split("\n")}' "$file"
+          done | jq -sc 'add // {}' >"$RUNNER_TEMP/lines"
+          jq -c --arg dir "$DIR" --slurpfile lines "$RUNNER_TEMP/lines" '. + {$dir} | .files[] |= ($lines[0][.file_name] as $lines
+            | .mutations[] |= (.line as $n | . + {text: ($lines[([$n - 2, 0] | max):$n] | join("\n"))}))' "$RUNNER_TEMP/report" >"$RUNNER_TEMP/mutants.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutants-${{ strategy.job-index }}
@@ -243,9 +248,6 @@ jobs:
       contents: write
       issues: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - id: citool
         uses: $/actions/citool
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

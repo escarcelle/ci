@@ -121,8 +121,10 @@ tell() { # tell <state>: the orders that mutants.sh gives
   cat "$root/orders"
 }
 is 'an issue and a badge' "$(tell '{"done": true, "below": true, "commit": "c1"}')" $'opened The web\nlocked\nmarked\nbadge mutation-ts.json'
+name() { printf 'web/src/a.ts:%s@%s' "$1" "$(printf %s "$2" | sha256sum | cut -c1-6)"; }
 is 'with the place, at the commit that was tried' "$(grep '^- ' "$root/issue")" \
-  $'- [Line 1, column 11](https://s/o/r/blob/c1/web/src/a.ts#L1), EqualityOperator: `` b >= 1 `` in place of `` b > 1 `` `web/src/a.ts:EqualityOperator@'"$(printf 'consta=b>1;' | sha256sum | cut -c1-6)"$'`\n- web/src/a.ts: 1 changes'
+  "- [Line 1, column 11](https://s/o/r/blob/c1/web/src/a.ts#L1), EqualityOperator: \`\` b >= 1 \`\` in place of \`\` b > 1 \`\` \`$(name EqualityOperator 'consta=b>1;b>=1')\`
+- [Line 2, column 8](https://s/o/r/blob/c1/web/src/a.ts#L2), BlockStatement, where no test runs: \`\` {} \`\` in place of \`\` { \`\` \`$(name BlockStatement 'consta=b>1;if(a){{}')\`"
 is 'and the score that is too low' "$(grep -c 'The tests in web notice less than' "$root/issue")" 1
 is 'before the end no badge' "$(tell '{"done": false, "below": false, "commit": "c1"}')" $'opened The web\nlocked\nmarked'
 is 'and it says so' "$(grep -c 'This is not all yet' "$root/issue")" 1
