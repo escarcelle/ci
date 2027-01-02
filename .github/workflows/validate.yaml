@@ -73,6 +73,7 @@ jobs:
         run: |
           mapfile -t files < <(git ls-files renovate.json .github/renovate.json configs/renovate.json)
           if [ -n "$BASE" ] && git diff --quiet "$BASE...HEAD" -- "${files[@]}" .github/workflows; then exit 0; fi
+          docker pull -q "$RENOVATE" || { sleep 20 && docker pull -q "$RENOVATE"; }
           docker run --rm -v "$PWD:/repo:ro" -w /repo "$RENOVATE" renovate-config-validator --strict --no-global "${files[@]}"
       # settings/apply.sh turns on what GitHub needs for it.
       # GitHub sometimes answers that this took too long, so it is asked twice.
@@ -560,6 +561,7 @@ jobs:
           # renovate: datasource=docker depName=prom/prometheus
           PROMETHEUS: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
         run: |
+          docker pull -q "$PROMETHEUS" || { sleep 20 && docker pull -q "$PROMETHEUS"; }
           # All of the repository, because a test may name a rule file outside of alerts/.
           promtool() { docker run --rm -v "$PWD:/repo:ro" -w /repo/alerts --entrypoint promtool "$PROMETHEUS" "$@"; }
           promtool check rules promql.yaml
@@ -630,13 +632,16 @@ jobs:
           # renovate: datasource=docker depName=davidanson/markdownlint-cli2
           MARKDOWNLINT: davidanson/markdownlint-cli2:v0.25.0@sha256:b08223e17462fa15145e5ec429cd965cda4f9bc006ead6cd4dacc7de1a4edb06
         run: |
+          docker pull -q "$MARKDOWNLINT" || { sleep 20 && docker pull -q "$MARKDOWNLINT"; }
           docker run --rm -v "$PWD:/repo:ro" -v "$CONFIGS:/configs:ro" -w /repo "$MARKDOWNLINT" \
             --config /configs/.markdownlint.json '**/*.md' '#**/node_modules' '#**/testdata' '#licenses'
       - if: ${{ !cancelled() }}
         env:
           # renovate: datasource=docker depName=lycheeverse/lychee
           LYCHEE: lycheeverse/lychee:0.25.0@sha256:8ee9f98d9812310c5b20b14b8f805df0360acce988ea3cb50fcb3a6a8505643f
-        run: docker run --rm -v "$PWD:/repo:ro" -w /repo "$LYCHEE" --offline --include-fragments --no-progress --hidden --extensions md --exclude-path node_modules .
+        run: |
+          docker pull -q "$LYCHEE" || { sleep 20 && docker pull -q "$LYCHEE"; }
+          docker run --rm -v "$PWD:/repo:ro" -w /repo "$LYCHEE" --offline --include-fragments --no-progress --hidden --extensions md --exclude-path node_modules .
       # The pages of docs say which port each image listens on. The list of all ports and its
       # check move here when the personal ci ends. Last, or the pages that come along are checked.
       - if: ${{ !cancelled() && github.repository == 'escarcelle/docs' }}
@@ -678,6 +683,7 @@ jobs:
           # renovate: datasource=docker depName=hadolint/hadolint
           HADOLINT: hadolint/hadolint:v2.20.0-alpine@sha256:dd1bdb0186e7a2afea2a32f3fbb06b7ae401bd498e7f115fd5c820ab0e6bb519
         run: |
+          docker pull -q "$HADOLINT" || { sleep 20 && docker pull -q "$HADOLINT"; }
           failed=
           for file in Dockerfile images/*/Dockerfile; do
             [ -f "$file" ] || continue

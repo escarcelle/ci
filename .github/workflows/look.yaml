@@ -162,6 +162,7 @@ jobs:
           # renovate: datasource=docker depName=lycheeverse/lychee
           LYCHEE: lycheeverse/lychee:0.25.0@sha256:8ee9f98d9812310c5b20b14b8f805df0360acce988ea3cb50fcb3a6a8505643f
         run: |
+          docker pull -q "$LYCHEE" || { sleep 20 && docker pull -q "$LYCHEE"; }
           mkdir "$RUNNER_TEMP/out"
           code=0
           docker run --rm -v "$PWD:/repo:ro" -v "$CONFIGS:/configs:ro" -v "$RUNNER_TEMP/out:/out" -w /repo "$LYCHEE" \
