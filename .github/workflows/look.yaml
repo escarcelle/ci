@@ -514,6 +514,7 @@ jobs:
                 senechal) old=web-terminal-server ;;
                 senechal-kiro) old=web-terminal-kiro ;;
                 tocsin) old=knell ;;
+                trouvere) old=subflux ;;
                 *) old=${GITHUB_REPOSITORY#*/} ;;
               esac
               IMAGE=ghcr.io/cplieger/$old:latest

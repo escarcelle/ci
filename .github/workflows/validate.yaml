@@ -642,24 +642,22 @@ jobs:
         run: |
           docker pull -q "$LYCHEE" || sleep 20
           docker run --rm -v "$PWD:/repo:ro" -w /repo "$LYCHEE" --offline --include-fragments --no-progress --hidden --extensions md --exclude-path node_modules .
-      # The pages of docs say which port each image listens on. The list of all ports and its
-      # check move here when the personal ci ends. Last, or the pages that come along are checked.
-      - if: ${{ !cancelled() && github.repository == 'escarcelle/docs' }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: cplieger/ci
-          ref: refs/tags/${{ env.PERSONAL }}
-          path: personal
-          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: ${{ !cancelled() && github.repository == 'escarcelle/docs' }}
         with:
           python-version: "3.15"
+      # The pages of docs say which port each image listens on. The list of all ports and its
+      # check move here when the personal ci ends.
       - name: The table of ports in docs/hardening.md
         if: ${{ !cancelled() && github.repository == 'escarcelle/docs' }}
+        env:
+          CONFIGS: ${{ steps.citool.outputs.configs }}
         run: |
+          # shellcheck source=/dev/null
+          . "$CONFIGS/again.sh"
+          again git -c advice.detachedHead=false clone -q --depth 1 --branch "$PERSONAL" https://github.com/cplieger/ci "$RUNNER_TEMP/personal"
           pip install -q "PyYAML==$PYYAML"
-          python personal/scripts/ports-check.py --github personal/ports.yaml --table docs/hardening.md
+          python "$RUNNER_TEMP/personal/scripts/ports-check.py" --github "$RUNNER_TEMP/personal/ports.yaml" --table docs/hardening.md
 
   image:
     needs: plan

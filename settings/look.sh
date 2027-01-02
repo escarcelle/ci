@@ -150,7 +150,7 @@ licence() {
   case $repository in
     senechal | senechal-kiro) want=MPL-2.0 ;;
     forge-scout | manade | plex-exporter | plex-language-sync | potence | seadex-scout | tocsin) want=GPL-3.0 ;;
-    grelot | marotte | subflux) want=AGPL-3.0 ;;
+    grelot | marotte | trouvere) want=AGPL-3.0 ;;
     *) want=Apache-2.0 ;;
   esac
   [ "$(jq -r '.license.spdx_id // "none"' about)" = "$want" ] || say "GitHub finds the licence $(jq -r '.license.spdx_id // "none"' about) in it, and it should be $want"
