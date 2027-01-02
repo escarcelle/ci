@@ -213,6 +213,11 @@
       "allowedVersions": "<=1.0.0-dev.9"
     },
     {
+      "description": "These move on 3 January 2027. Their old names end the evening before, when everybody has the last versions, so that nobody is offered one that cannot be built.",
+      "matchPackageNames": ["github.com/cplieger/go/**", "github.com/cplieger/access", "github.com/cplieger/access/**", "github.com/cplieger/forgeapi", "github.com/cplieger/forgeapi/**", "github.com/cplieger/toolbelt", "github.com/cplieger/toolbelt/**"],
+      "enabled": false
+    },
+    {
       "description": "What an app and its page say to each other, and the sign-in, change in ways that a test does not see. Each comes alone and waits for somebody who reads it.",
       "matchPackageNames": [
         "go.escarcelle.dev/web", "go.escarcelle.dev/web/**", "@escarcelle/web", "go.escarcelle.dev/wiregen", "go.escarcelle.dev/wiregen/**", "go.escarcelle.dev/access", "go.escarcelle.dev/access/**", "go.escarcelle.dev/accessdb", "go.escarcelle.dev/accessdb/**", "go.escarcelle.dev/accesswire", "go.escarcelle.dev/accesswire/**", "@escarcelle/access",
