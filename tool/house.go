@@ -23,11 +23,11 @@ const (
 // house names what breaks a rule that holds in every repository of ours: the form of the
 // NOTICE, the licence beside each package that is published, the address npm finds its
 // source by, no version in the wrong place of a page, no generated file that nothing generates any more,
-// and no line in a library's go.mod that holds for us alone.
+// no line in a library's go.mod that holds for us alone, and no way around what envx takes for a name.
 func house(r *repo, repository, base string, out io.Writer) error {
 	var faults []string
 	for _, find := range []func() ([]string, error){
-		func() ([]string, error) { return r.notice(repository) }, r.copies, r.orphans, r.private,
+		func() ([]string, error) { return r.notice(repository) }, r.copies, r.orphans, r.private, r.keys,
 		func() ([]string, error) { return r.origins(repository), nil },
 		func() ([]string, error) { return r.pages(base) },
 	} {
@@ -169,6 +169,37 @@ func (r *repo) private() ([]string, error) {
 		}
 		for _, m := range private.FindAllString(string(b), -1) {
 			faults = append(faults, fault(file, "Go obeys %q only here. Who loads this library would get other code than was tested", m))
+		}
+	}
+	return faults, nil
+}
+
+var (
+	renamed = regexp.MustCompile(`(?m)^(?:import[ \t]+)?[ \t]*([\w.]+)[ \t]+"[^"\n]*/envx(?:/v\d+)?"`)
+	passed  = regexp.MustCompile(`(?m)^(?:[^/\n]|/[^/\n])*\benvx\.(?:K|KeyOf)(?:[^(\w]|$)`) // not in a comment
+)
+
+// keys looks for envx.K and envx.KeyOf other than in a call. Go lets a call give them only a
+// constant, so that no error and no log line can hold a value in place of a variable's name.
+// Handed on as a value they would take any text.
+func (r *repo) keys() ([]string, error) {
+	var faults []string
+	for _, f := range r.files {
+		if !strings.HasSuffix(f, ".go") || sample.MatchString(f) {
+			continue
+		}
+		b, err := r.read(f)
+		if err != nil {
+			return nil, err
+		}
+		at := func(i int) string { return fmt.Sprintf("%s,line=%d", f, 1+bytes.Count(b[:i], []byte("\n"))) }
+		for _, m := range renamed.FindAllSubmatchIndex(b, -1) {
+			if string(b[m[2]:m[3]]) != "envx" {
+				faults = append(faults, fault(at(m[2]), "Import envx under its own name, so that this check finds what is done with it"))
+			}
+		}
+		for _, m := range passed.FindAllIndex(b, -1) {
+			faults = append(faults, fault(at(m[1]-1), "Call envx.K and envx.KeyOf directly. Handed on as a value they take any text, and a log line could hold the value of a variable in place of its name"))
 		}
 	}
 	return faults, nil
