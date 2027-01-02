@@ -1,6 +1,4 @@
 # Which small changes the mutation tests make to a Go program, for every repository.
-# A place where a change makes no difference says so itself, with a comment
-# //nomutant:<kind>, such as //nomutant:conditionals-boundary.
 mutants:
   invert-bitwise:
     enabled: true
@@ -8,6 +6,9 @@ mutants:
     enabled: true
 unleash:
   schemata: true
+  # A test of another package counts too, when it reaches the place.
+  cross-package: true
+  coverpkg: ./...
   # A change that is noticed only sometimes is a find too.
   confirm-kills: 2
   retry-timed-out: true

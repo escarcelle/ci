@@ -184,7 +184,7 @@ jobs:
           esac
 
   # Do the tests notice when the program is wrong? One small thing at a time is changed
-  # in it, and the tests that reach the place run.
+  # in it, and the tests of the module that reach the place run.
   mutants:
     needs: days
     if: needs.days.outputs.mutants != '[]'
@@ -225,7 +225,12 @@ jobs:
           cp "$CONFIGS/gremlins.yaml" "$RUNNER_TEMP/gremlins.yaml"
           [ -z "$WITHOUT" ] || printf "    - '%s'\n" "$WITHOUT" >>"$RUNNER_TEMP/gremlins.yaml"
           "$RUNNER_TEMP/gremlins" unleash --config "$RUNNER_TEMP/gremlins.yaml" --output "$RUNNER_TEMP/report"
-          jq -c --arg dir "$DIR" '. + {$dir}' "$RUNNER_TEMP/report" >"$RUNNER_TEMP/mutants.json"
+          # mutants.sh knows a place by its line and the one above it.
+          jq -r '.files[].file_name' "$RUNNER_TEMP/report" | while IFS= read -r file; do
+            jq -Rsc --arg file "$file" '{($file): split("\n")}' "$file"
+          done | jq -sc 'add // {}' >"$RUNNER_TEMP/lines"
+          jq -c --arg dir "$DIR" --slurpfile lines "$RUNNER_TEMP/lines" '. + {$dir} | .files[] |= ($lines[0][.file_name] as $lines
+            | .mutations[] |= (.line as $n | . + {text: ($lines[([$n - 2, 0] | max):$n] | join("\n"))}))' "$RUNNER_TEMP/report" >"$RUNNER_TEMP/mutants.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutants-${{ strategy.job-index }}
@@ -353,7 +358,6 @@ jobs:
           CONFIGS: ${{ steps.citool.outputs.configs }}
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-          MARK: '`// Stryker disable next-line <kind>: <reason>` above its line'
           PARTS: ${{ needs.days.outputs.stryker }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TITLE: Changes that no test of the web pages notices
