@@ -5,11 +5,15 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"os"
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -23,11 +27,11 @@ const (
 // house names what breaks a rule that holds in every repository of ours: the form of the
 // NOTICE, the licence beside each package that is published, the address npm finds its
 // source by, no version in the wrong place of a page, no generated file that nothing generates any more,
-// and no line in a library's go.mod that holds for us alone.
+// no line in a library's go.mod that holds for us alone, and no way around what envx takes for a name.
 func house(r *repo, repository, base string, out io.Writer) error {
 	var faults []string
 	for _, find := range []func() ([]string, error){
-		func() ([]string, error) { return r.notice(repository) }, r.copies, r.orphans, r.private,
+		func() ([]string, error) { return r.notice(repository) }, r.copies, r.orphans, r.private, r.keys,
 		func() ([]string, error) { return r.origins(repository), nil },
 		func() ([]string, error) { return r.pages(base) },
 	} {
@@ -172,6 +176,69 @@ func (r *repo) private() ([]string, error) {
 		}
 	}
 	return faults, nil
+}
+
+var (
+	envx   = regexp.MustCompile(`/envx(/v\d+)?$`)
+	makers = []string{"K", "KeyOf"}
+)
+
+// keys looks for envx.K and envx.KeyOf other than in a call. Go lets a call give them only a
+// constant, so that no error and no log line can hold a value in place of a variable's name.
+// Handed on as a value they would take any text.
+func (r *repo) keys() ([]string, error) {
+	var faults []string
+	for _, f := range r.files {
+		if !strings.HasSuffix(f, ".go") || sample.MatchString(f) {
+			continue
+		}
+		b, err := r.read(f)
+		if err != nil {
+			return nil, err
+		}
+		set := token.NewFileSet()
+		tree, err := parser.ParseFile(set, f, b, parser.SkipObjectResolution)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range handedOn(tree) {
+			faults = append(faults, fault(fmt.Sprintf("%s,line=%d", f, set.Position(n.Pos()).Line),
+				"Call envx.K and envx.KeyOf directly, and give the import no dot. Handed on as a value they take any text, and a log line could hold the value of a variable in place of its name"))
+		}
+	}
+	return faults, nil
+}
+
+// handedOn are the places where a file names envx.K or envx.KeyOf without calling it, and an
+// import of envx with a dot, which hides them.
+func handedOn(tree *ast.File) []ast.Node {
+	var found []ast.Node
+	names := map[string]bool{}
+	for _, i := range tree.Imports {
+		name, _ := strconv.Unquote(i.Path.Value) // the parser has refused what cannot be unquoted
+		switch {
+		case !envx.MatchString(name):
+		case i.Name == nil:
+			names["envx"] = true
+		case i.Name.Name == ".":
+			found = append(found, i)
+		default:
+			names[i.Name.Name] = true
+		}
+	}
+	called := map[ast.Expr]bool{}
+	ast.Inspect(tree, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.CallExpr:
+			called[ast.Unparen(n.Fun)] = true
+		case *ast.SelectorExpr:
+			if x, ok := n.X.(*ast.Ident); ok && names[x.Name] && slices.Contains(makers, n.Sel.Name) && !called[n] {
+				found = append(found, n)
+			}
+		}
+		return true
+	})
+	return found
 }
 
 // read is what a file holds, nothing without one.

@@ -77,6 +77,20 @@ func TestHouseNamesEachBrokenRule(t *testing.T) {
 			},
 			want: []string{"docs/a.md,line=2", "docs/a.md,line=4", "docs/migrating.md,line=1", "docs/migrating.md,line=2"},
 		},
+		"names of variables as envx wants them": {
+			files: []string{
+				"a.go", "package main\n\nimport \"a.b/core/envx\"\n\n// envx.K\nvar k = envx.K(\"A\") /* envx.K */\n\nvar o, err = (envx.KeyOf)(\"A_\", \"envx.K\")\n\nvar u envx.Key\n",
+				"b.go", "package main\n\nimport \"a.b/other\"\n\nvar f = other.K // no /envx\n",
+				"testdata/c.go", "package c\n\nimport \"a.b/core/envx\"\n\nvar f = envx.K\n",
+			},
+		},
+		"names of variables that could be any text": {
+			files: []string{
+				"a.go", "package main\n\nimport (e \"a.b/envx/v3\"; . \"a.b/core/envx\")\n\nvar f, g = e.K, e.KeyOf\n",
+				"b_test.go", "package main\n\nimport \"a.b/core/v2/envx\"\n\nvar l = []any{\n\t\"https://a.b\", envx.K,\n}\n\nvar k = adapt(envx.KeyOf, text)\n",
+			},
+			want: []string{"a.go,line=3", "a.go,line=5", "a.go,line=5", "b_test.go,line=6", "b_test.go,line=9"},
+		},
 		"a generated file nothing makes": {files: []string{"web/types.gen.ts", "1"}, want: []string{"web/types.gen.ts"}},
 		"a generated file and its generator": {
 			files: []string{"web/types.gen.ts", "1", "gen/main.go", "package main\n\nimport (\n\t\"example.com/go/wiregen/v3\"\n)\n"},
