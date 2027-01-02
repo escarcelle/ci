@@ -503,7 +503,8 @@ jobs:
             if [ -z "$branch" ]; then
               # An app that moved here keeps its old tags, and people run its last stable version from
               # before the move. No build here replaces that image, so only the tab "Security" lists it.
-              if [ -n "$AT" ] || [ -z "$(git tag --list 'v[0-9]*' | grep -v -- -)" ]; then echo 'no stable version yet'; exit 0; fi
+              git tag --list 'v[0-9]*' >"$RUNNER_TEMP/tags"
+              if [ -n "$AT" ] || ! grep -vq -- - "$RUNNER_TEMP/tags"; then echo 'no stable version yet'; exit 0; fi
               case ${GITHUB_REPOSITORY#*/} in
                 senechal-kiro) old=web-terminal-kiro ;;
                 tocsin) old=knell ;;
