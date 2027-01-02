@@ -21,6 +21,7 @@ case "$*" in
   'api -X GET '*/artifacts\ *) echo "$6" >>"$ROOT/asked" && jq -r "${10}" "$ROOT/artifacts" ;;
   api\ */zip) echo "$2" >>"$ROOT/asked" && cat "$ROOT/zip" ;;
   'issue list'*) cat "$ROOT/open" 2>/dev/null || true ;;
+  'api --paginate -X GET repos/o/r/issues -f state=closed '*) ;;
   'issue create'*) echo "opened $4" >>"$ROOT/orders" && cat "${@: -1}" >"$ROOT/issue" && echo https://s/9 ;;
   'issue lock https://s/9') echo locked >>"$ROOT/orders" ;;
   'label create for a bot '*) ;;
@@ -121,7 +122,7 @@ tell() { # tell <state>: the orders that mutants.sh gives
 }
 is 'an issue and a badge' "$(tell '{"done": true, "below": true, "commit": "c1"}')" $'opened The web\nlocked\nmarked\nbadge mutation-ts.json'
 is 'with the place, at the commit that was tried' "$(grep '^- ' "$root/issue")" \
-  $'- [Line 1, column 11](https://s/o/r/blob/c1/web/src/a.ts#L1), EqualityOperator: `` b >= 1 `` in place of `` b > 1 ``\n- web/src/a.ts: 1 changes'
+  $'- [Line 1, column 11](https://s/o/r/blob/c1/web/src/a.ts#L1), EqualityOperator: `` b >= 1 `` in place of `` b > 1 `` `web/src/a.ts:EqualityOperator@'"$(printf 'consta=b>1;' | sha256sum | cut -c1-6)"$'`\n- web/src/a.ts: 1 changes'
 is 'and the score that is too low' "$(grep -c 'The tests in web notice less than' "$root/issue")" 1
 is 'before the end no badge' "$(tell '{"done": false, "below": false, "commit": "c1"}')" $'opened The web\nlocked\nmarked'
 is 'and it says so' "$(grep -c 'This is not all yet' "$root/issue")" 1

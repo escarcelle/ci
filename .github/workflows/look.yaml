@@ -356,7 +356,6 @@ jobs:
           CONFIGS: ${{ steps.citool.outputs.configs }}
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-          MARK: 'a comment `// Stryker disable next-line <kind>: <reason>` above its line'
           PARTS: ${{ needs.days.outputs.stryker }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TITLE: Changes that no test of the web pages notices

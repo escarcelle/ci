@@ -2,17 +2,19 @@
 # mutants.sh <folder>: writes what the mutation tests found into one issue and a badge.
 # The folder holds a report of gremlins for each Go module, with its `dir` added, or what
 # `stryker.sh report` made of each web package. RUN is the page of this run. The issue
-# closes when nothing is left to say. TITLE, BADGE and MARK are other words for them.
-# For Go it runs in the repository, whose no-difference.txt counts (no-difference.py).
+# closes when nothing is left to say. TITLE and BADGE are other words for them.
+#
+# When a person closes the issue, all places in it are settled (settled.py), and the next
+# look opens one for other places only. Gremlins' reports need the repository for that.
 set -euo pipefail
 
 title=${TITLE:-Changes that no test notices}
-# shellcheck disable=SC2016 # Markdown
-mark=${MARK:-'a line in `.github/no-difference.txt` with the name of the place, which ends its entry here, and the reason'}
 found=$(mktemp -d)
 find "$1" -name '*.json' -exec cat {} + | jq -s . >"$found/all"
-: >"$found/faults"
-[ -n "${TITLE:-}" ] || python3 -I "$(dirname "$0")/no-difference.py" "$found/all" >"$found/faults"
+# What did not fit into an issue is not in it, so nobody has settled that.
+gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/issues" -f state=closed -f creator='github-actions[bot]' -F per_page=100 \
+  --jq ".[] | select(.title == \"$title\" and .closed_by.login != \"github-actions[bot]\").body" >"$found/closed"
+python3 -I "$(dirname "$0")/settled.py" "$found/all" "$found/closed" >"$found/settled"
 jq -r --arg at "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob" --arg commit "$GITHUB_SHA" '
   def code: gsub("\\s+"; " ") | sub("^ "; "") | gsub("`(?=`)"; "` ") | if length > 160 then .[:160] + " …" else . end | "`` \(.) ``";
   [.[] | .dir as $dir | (.commit // $commit) as $commit | .files[].mutations[] | {$commit, file: (if $dir == "." then "" else "\($dir)/" end + (.id | split(":")[0]))} + .] as $all
@@ -23,16 +25,15 @@ jq -r --arg at "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob" --arg commit "$GITHU
   | "One small thing at a time was changed in the program, and its tests ran each time. They noticed \($noticed) of \($noticed + ($lived + $untested | length)) changes. A mistake in one of the places below would not be noticed either.",
     (.[] | select(.below) | "\nThe tests in \(.dir) notice less than its own settings ask for."),
     ($lived | group_by(.file)[] | "\n### \(.[0].file)\n",
-      (.[] | "- [Line \(.line), column \(.column)](\($at)/\(.commit)/\(.file)#L\(.line)), \(.kind // (.type | ascii_downcase | gsub("_"; "-")))\(if .status == "FLAKY" then ", noticed only sometimes" else "" end)" + if .mutated then ": \(.mutated | code) in place of \(.original | code)" else "" end + if .place then " `\(.place)`" else "" end)),
+      (.[] | "- [Line \(.line), column \(.column)](\($at)/\(.commit)/\(.file)#L\(.line)), \(.kind // (.type | ascii_downcase | gsub("_"; "-")))\(if .status == "FLAKY" then ", noticed only sometimes" else "" end)" + if .mutated then ": \(.mutated | code) in place of \(.original | code)" else "" end + " `\(.place)`")),
     if ($untested | length) > 0 then "\n### Where no test runs\n", ($untested | group_by(.file)[] | "- \(.[0].file): \(length) changes") else empty end,
     if any(.[]; .more) then "\nThis is not all yet: it takes several nights, and the next one goes on." else empty end,
     if $unknown > 0 then "\n\($unknown) more gave no answer, because the program then ran without an end or took all the memory." else empty end' "$found/all" >"$found/list"
-cat "$found/faults" >>"$found/list"
+cat "$found/settled" >>"$found/list"
 
 # An issue holds 65,536 characters.
 LC_ALL=C awk '(n += length + 1) > 60000 { print "\nThe list goes on, but an issue holds no more. All of it is in the reports of the run."; exit } 1' "$found/list" >"$found/body"
-# shellcheck disable=SC2016 # Markdown
-printf '\nTo close a gap, make the change by hand and write the test that fails with it and passes without it. Found by %s. The next look is in a month, or when somebody starts the workflow CI by hand. A change that makes no difference can stay: %s takes it off the list.\n' "$RUN" "$mark" >>"$found/body"
+printf '\nTo close a gap, make the change by hand and write the test that fails with it and passes without it. Found by %s. The next look is in a month, or when somebody starts the workflow CI by hand. When all that is left makes no difference, close this issue and say why: the next look then names other places only. Opened again, it is not settled.\n' "$RUN" >>"$found/body"
 
 open=$(gh issue list --author 'github-actions[bot]' --state open --limit 1000 --json number,title --jq "[.[] | select(.title == \"$title\").number][0] // empty")
 if ! grep -q '^###' "$found/list"; then
