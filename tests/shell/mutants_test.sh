@@ -80,6 +80,9 @@ is 'another line is another place, and the old one goes' "$(tell "$b room" | sed
 ### .github/no-difference.txt
 - \`$b\` is gone, or a test notices it now. Take its line out."
 printf 'package main\n\nvar room = 2 * 3\n' >tool/b.go
+sed -i 's/LIVED/ERRORED/' "$root/found/1.json"
+is 'a place without an answer this time is not gone' "$(tell "$b room" | grep -c "$b")" 0
+sed -i 's/ERRORED/LIVED/' "$root/found/1.json"
 is 'nothing is left: the issue closes' "$(tell "$a the same answer on both sides
 $b room" | head -2)" 'closed
 badge 100%'

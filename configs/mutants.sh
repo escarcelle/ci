@@ -17,7 +17,7 @@ find "$1" -name '*.json' -exec cat {} + | jq -s . >"$found/all"
 : >"$found/faults"
 if [ -z "${TITLE:-}" ]; then
   jq -r '.[] | (if .dir == "." then "" else "\(.dir)/" end) as $dir | .files[].mutations[]
-    | select(.status == "LIVED" or .status == "FLAKY") | [$dir + .id, .line] | @tsv' "$found/all" \
+    | select(.status | IN("KILLED", "SKIPPED") | not) | [$dir + .id, .line] | @tsv' "$found/all" \
     | while IFS=$'\t' read -r id line; do
       printf '%s\t%s@%s\n' "$id" "$id" "$(sed -n "${line}p" "${id%%:*}" | tr -d '[:space:]' | sha256sum | cut -c1-6)"
     done | jq -Rn '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}' >"$found/places"
