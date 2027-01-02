@@ -79,17 +79,17 @@ func TestHouseNamesEachBrokenRule(t *testing.T) {
 		},
 		"names of variables as envx wants them": {
 			files: []string{
-				"sub/a.go", "package main\n\nimport (\n\t\"a.b/core/envx\"\n\tenvx \"a.b/envx/v3\"\n)\n\n// envx.K is called.\nvar k = envx.K(\"A\") // not envx.K, as above\nvar o, err = envx.KeyOf(\"A_\", name)\nvar u = envx.Known\n",
-				"testdata/b.go", "package b\n\nvar f = envx.K\n",
+				"a.go", "package main\n\nimport \"a.b/core/envx\"\n\n// envx.K\nvar k = envx.K(\"A\") /* envx.K */\n\nvar o, err = (envx.KeyOf)(\"A_\", \"envx.K\")\n\nvar u envx.Key\n",
+				"b.go", "package main\n\nimport \"a.b/other\"\n\nvar f = other.K // no /envx\n",
+				"testdata/c.go", "package c\n\nimport \"a.b/core/envx\"\n\nvar f = envx.K\n",
 			},
 		},
 		"names of variables that could be any text": {
 			files: []string{
-				"a.go", "package main\n\nimport e \"a.b/core/envx\"\n",
-				"b_test.go", "package main\n\nimport (\n\t. \"a.b/core/v2/envx\"\n)\n",
-				"c.go", "package main\n\nvar f = envx.K\n\nvar k = 1 / adapt(envx.KeyOf, text)\n",
+				"a.go", "package main\n\nimport (e \"a.b/envx/v3\"; . \"a.b/core/envx\")\n\nvar f, g = e.K, e.KeyOf\n",
+				"b_test.go", "package main\n\nimport \"a.b/core/v2/envx\"\n\nvar l = []any{\n\t\"https://a.b\", envx.K,\n}\n\nvar k = adapt(envx.KeyOf, text)\n",
 			},
-			want: []string{"a.go,line=3", "b_test.go,line=4", "c.go,line=3", "c.go,line=5"},
+			want: []string{"a.go,line=3", "a.go,line=5", "a.go,line=5", "b_test.go,line=6", "b_test.go,line=9"},
 		},
 		"a generated file nothing makes": {files: []string{"web/types.gen.ts", "1"}, want: []string{"web/types.gen.ts"}},
 		"a generated file and its generator": {

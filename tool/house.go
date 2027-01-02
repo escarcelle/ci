@@ -5,6 +5,9 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"os"
 	"path"
@@ -175,8 +178,8 @@ func (r *repo) private() ([]string, error) {
 }
 
 var (
-	renamed = regexp.MustCompile(`(?m)^(?:import[ \t]+)?[ \t]*([\w.]+)[ \t]+"[^"\n]*/envx(?:/v\d+)?"`)
-	passed  = regexp.MustCompile(`(?m)^(?:[^/\n]|/[^/\n])*\benvx\.(?:K|KeyOf)(?:[^(\w]|$)`) // not in a comment
+	envx   = regexp.MustCompile(`/envx(/v\d+)?$`)
+	makers = []string{"K", "KeyOf"}
 )
 
 // keys looks for envx.K and envx.KeyOf other than in a call. Go lets a call give them only a
@@ -192,17 +195,48 @@ func (r *repo) keys() ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		at := func(i int) string { return fmt.Sprintf("%s,line=%d", f, 1+bytes.Count(b[:i], []byte("\n"))) }
-		for _, m := range renamed.FindAllSubmatchIndex(b, -1) {
-			if string(b[m[2]:m[3]]) != "envx" {
-				faults = append(faults, fault(at(m[2]), "Import envx under its own name, so that this check finds what is done with it"))
-			}
+		set := token.NewFileSet()
+		tree, err := parser.ParseFile(set, f, b, parser.SkipObjectResolution)
+		if err != nil {
+			return nil, err
 		}
-		for _, m := range passed.FindAllIndex(b, -1) {
-			faults = append(faults, fault(at(m[1]-1), "Call envx.K and envx.KeyOf directly. Handed on as a value they take any text, and a log line could hold the value of a variable in place of its name"))
+		for _, n := range handedOn(tree) {
+			faults = append(faults, fault(fmt.Sprintf("%s,line=%d", f, set.Position(n.Pos()).Line),
+				"Call envx.K and envx.KeyOf directly, and give the import no dot. Handed on as a value they take any text, and a log line could hold the value of a variable in place of its name"))
 		}
 	}
 	return faults, nil
+}
+
+// handedOn are the places where a file names envx.K or envx.KeyOf without calling it, and an
+// import of envx with a dot, which hides them.
+func handedOn(tree *ast.File) []ast.Node {
+	var found []ast.Node
+	names := map[string]bool{}
+	for _, i := range tree.Imports {
+		switch {
+		case !envx.MatchString(strings.Trim(i.Path.Value, "\"`")):
+		case i.Name == nil:
+			names["envx"] = true
+		case i.Name.Name == ".":
+			found = append(found, i)
+		default:
+			names[i.Name.Name] = true
+		}
+	}
+	called := map[ast.Expr]bool{}
+	ast.Inspect(tree, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.CallExpr:
+			called[ast.Unparen(n.Fun)] = true
+		case *ast.SelectorExpr:
+			if x, ok := n.X.(*ast.Ident); ok && names[x.Name] && slices.Contains(makers, n.Sel.Name) && !called[n] {
+				found = append(found, n)
+			}
+		}
+		return true
+	})
+	return found
 }
 
 // read is what a file holds, nothing without one.
