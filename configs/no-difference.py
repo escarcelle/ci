@@ -2,9 +2,9 @@
 .github/no-difference.txt names, and prints what is wrong with that file, as Markdown.
 
 Each line of it is the name of a place and the reason why a change there makes no
-difference. The name holds for the function and for what stands on the line, whatever moves
-around it, so it never covers a place that nobody has looked at. Every place gets its name
-here, for the issue.
+difference. The name holds for the function and for what stands on the line and on the one
+above it, wherever they move, so it never covers a place that nobody has looked at. Every
+place gets its name here, for the issue.
 """
 
 import collections
@@ -27,10 +27,9 @@ for report in reports:
         left = []
         for change in sorted(part['mutations'], key=lambda c: (c['line'], c['column'])):
             place = str(pathlib.Path(report['dir'], change['id'].rpartition('#')[0]))
-            text = (
-                pathlib.Path(place.partition(':')[0]).read_text().splitlines()[change['line'] - 1]
-            )
-            place += '@' + hashlib.sha256(''.join(text.split()).encode()).hexdigest()[:6]
+            lines = pathlib.Path(place.partition(':')[0]).read_text().splitlines()
+            text = ''.join(''.join(lines[max(0, change['line'] - 2) : change['line']]).split())
+            place += '@' + hashlib.sha256(text.encode()).hexdigest()[:6]
             seen[place] += 1
             if seen[place] > 1:
                 place += f'#{seen[place]}'
