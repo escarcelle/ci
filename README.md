@@ -159,6 +159,8 @@ The labels of an image (its version, source, description and licence) are put in
 LABEL org.opencontainers.image.licenses="Apache-2.0 AND BSD-4-Clause"
 ```
 
+The list of its parts (SBOM) is made at the same time. A program that the image builds from source is in it when the `Dockerfile` puts a CycloneDX file about it into `/usr/share/sbom/`, such as [`radvd.cdx.json`](https://github.com/escarcelle/docker-radvd/blob/dev/Dockerfile) in docker-radvd.
+
 ### Programs to download
 
 A file `.go-programs` in the folder at the top names them, one package on each line, such as `./cmd/grelot`. Every request builds them. Each version `vX.Y.Z` of the repository itself, a test version too, offers them for Linux and for the systems in `.go-os`, for amd64 and arm64:
