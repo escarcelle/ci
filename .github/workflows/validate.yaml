@@ -618,7 +618,7 @@ jobs:
     timeout-minutes: 10
     env:
       # renovate: datasource=github-tags depName=cplieger/ci
-      PERSONAL: v3.85.3
+      PERSONAL: v3.85.5
       # renovate: datasource=pypi depName=PyYAML
       PYYAML: 6.0.5
     steps:
