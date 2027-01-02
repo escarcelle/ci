@@ -506,6 +506,7 @@ jobs:
               git tag --list 'v[0-9]*' >"$RUNNER_TEMP/tags"
               if [ -n "$AT" ] || ! grep -vq -- - "$RUNNER_TEMP/tags"; then echo 'no stable version yet'; exit 0; fi
               case ${GITHUB_REPOSITORY#*/} in
+                senechal) old=web-terminal-server ;;
                 senechal-kiro) old=web-terminal-kiro ;;
                 tocsin) old=knell ;;
                 *) old=${GITHUB_REPOSITORY#*/} ;;
