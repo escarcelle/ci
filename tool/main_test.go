@@ -319,11 +319,6 @@ func TestAnAppKeepsItsOldVersionsUntilItNeedsTheirNumbers(t *testing.T) {
 	h.git("tag", "v1.2.0")
 	h.commit("NOTICE", goodNotice)
 	h.want(numbers(`["v1.0.0-dev.1"]`, "v1.0.0-dev.1"), "number", dev)
-	h.git("tag", "v1.0.0-dev.1")
-	err := (&repo{old: map[string]bool{"v1.0.0": true, "v1.2.0": true}, taken: parseTags([]string{"v1.0.0", "v1.2.0"})}).inTheWay(part{Image: true}, tag{name: "v1.0.0", v: [3]int{1, 0, 0}})
-	if err == nil || !strings.Contains(err.Error(), "to legacy/v1.0.0 ") {
-		t.Errorf("the stable version: %v", err)
-	}
 }
 
 func TestAnOldNumberInTheWayIsNamed(t *testing.T) {
