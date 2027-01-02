@@ -110,6 +110,8 @@ cat >"$root/r/kept.json" <<'JSON'
   {"id": "1", "status": "Survived", "mutatorName": "EqualityOperator", "replacement": "b >= 1", "location": {"start": {"line": 1, "column": 11}, "end": {"line": 1, "column": 16}}},
   {"id": "2", "status": "NoCoverage", "mutatorName": "BlockStatement", "replacement": "{}", "location": {"start": {"line": 2, "column": 8}, "end": {"line": 4, "column": 2}}},
   {"id": "3", "status": "Timeout", "mutatorName": "X", "location": {"start": {"line": 1, "column": 1}, "end": {"line": 1, "column": 2}}},
+  {"id": "6", "status": "Survived", "mutatorName": "ConditionalExpression", "replacement": "true", "location": {"start": {"line": 1, "column": 11}, "end": {"line": 1, "column": 16}}},
+  {"id": "5", "status": "Survived", "mutatorName": "ConditionalExpression", "replacement": "true", "location": {"start": {"line": 1, "column": 11}, "end": {"line": 1, "column": 12}}},
   {"id": "4", "status": "CompileError", "mutatorName": "X", "location": {"start": {"line": 1, "column": 1}, "end": {"line": 1, "column": 2}}}
 ]}}}
 JSON
@@ -122,9 +124,15 @@ tell() { # tell <state>: the orders that mutants.sh gives
 }
 is 'an issue and a badge' "$(tell '{"done": true, "below": true, "commit": "c1"}')" $'opened The web\nlocked\nmarked\nbadge mutation-ts.json'
 name() { printf 'web/src/a.ts:%s@%s' "$1" "$(printf %s "$2" | sha256sum | cut -c1-6)"; }
-is 'with the place, at the commit that was tried' "$(grep '^- ' "$root/issue")" \
-  "- [Line 1, column 11](https://s/o/r/blob/c1/web/src/a.ts#L1), EqualityOperator: \`\` b >= 1 \`\` in place of \`\` b > 1 \`\` \`$(name EqualityOperator 'consta=b>1;b>=1')\`
-- [Line 2, column 8](https://s/o/r/blob/c1/web/src/a.ts#L2), BlockStatement, where no test runs: \`\` {} \`\` in place of \`\` { \`\` \`$(name BlockStatement 'consta=b>1;if(a){{}')\`"
+is 'with the place, at the commit that was tried' "$(grep '^- .*\(Equality\|Block\)' "$root/issue")" \
+  "- [Line 1, column 11](https://s/o/r/blob/c1/web/src/a.ts#L1), EqualityOperator: \`\` b >= 1 \`\` in place of \`\` b > 1 \`\` \`$(name EqualityOperator 'const a = b > 1; b > 1 b >= 1')\`
+- [Line 2, column 8](https://s/o/r/blob/c1/web/src/a.ts#L2), BlockStatement, where no test runs: \`\` {} \`\` in place of \`\` { \`\` \`$(name BlockStatement 'const a = b > 1; if (a) { go(); } { {}')\`"
+names() { grep '^- .*Conditional' "$root/issue" | sed 's/.* place of //' | sort; }
+before=$(names)
+jq '.files[].mutants |= reverse' "$root/r/kept.json" >"$root/s" && mv "$root/s" "$root/r/kept.json"
+tell '{"done": true, "below": true, "commit": "c1"}' >/dev/null
+is 'two changes that begin at one place keep their names in any order' "$(names)" "$before"
+is 'and those differ' "$(names | sed 's/.* //' | uniq | wc -l)" 2
 is 'and the score that is too low' "$(grep -c 'The tests in web notice less than' "$root/issue")" 1
 is 'before the end no badge' "$(tell '{"done": false, "below": false, "commit": "c1"}')" $'opened The web\nlocked\nmarked'
 is 'and it says so' "$(grep -c 'This is not all yet' "$root/issue")" 1

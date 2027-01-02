@@ -1,9 +1,9 @@
 """settled.py <reports> <bodies of closed issues>: gives each change in the reports the name of
 its place, and takes out those that one of the issues names already.
 
-The name is the file, in Go the function, the kind of change, and a checksum of what comes in
-place of the code, of the line and of the line above it. It holds wherever these two lines
-move, and ends when one of them changes.
+The name is the file, in Go the function, the kind of change, and a checksum of its lines, of
+the one above them, and of what was changed into what. It holds wherever these lines move, and
+ends when one of them changes.
 """
 
 import collections
@@ -22,8 +22,10 @@ for report in reports:
         kept = []
         for change in sorted(part['mutations'], key=lambda c: (c['line'], c['column'])):
             place = str(pathlib.Path(report['dir'], change['id'].rpartition('#')[0]))
-            text = ''.join((change.pop('text') + change.get('mutated', '')).split())
-            place += '@' + hashlib.sha256(text.encode()).hexdigest()[:6]
+            text = '\n'.join(
+                [change.pop('text'), change.get('original', ''), change.get('mutated', '')]
+            )
+            place += '@' + hashlib.sha256(' '.join(text.split()).encode()).hexdigest()[:6]
             seen[place] += 1
             if seen[place] > 1:
                 place += f'#{seen[place]}'

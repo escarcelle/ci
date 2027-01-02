@@ -83,7 +83,7 @@ report() {
     {Killed: "KILLED", Timeout: "KILLED", Survived: "LIVED", NoCoverage: "NOT COVERED"} as $status
     | {$dir, more: ($state[0].done | not), below: $state[0].below, commit: $state[0].commit, files: [.files | to_entries[]
         | .key as $file | (.value.source | split("\n")) as $lines | {mutations: [
-          .value.mutants[] | select($status[.status]) | {id: "\($file):\(.mutatorName)#\(.id)", text: (.location.start.line as $n | $lines[([$n - 2, 0] | max):$n] | join("")),
+          .value.mutants[] | select($status[.status]) | {id: "\($file):\(.mutatorName)#\(.id)", text: (.location.start.line as $n | $lines[([$n - 2, 0] | max):.location.end.line] | join("\n")),
             line: .location.start.line, column: .location.start.column,
             status: $status[.status], kind: .mutatorName, original: code($lines), mutated: (.replacement // "")}]}]}' "$2/kept.json"
 }

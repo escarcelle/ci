@@ -56,8 +56,8 @@ look() { # look [<number of an open issue>...]: what becomes of the issues, and 
 }
 name() { printf '%s@%s' "$1" "$(printf %s "$2" | sha256sum | cut -c1-6)"; }
 title='Changes that no test notices'
-a=$(name a.go:f:CONDITIONALS_BOUNDARY '//freturnn>1')
-b=$(name tool/b.go:ARITHMETIC_BASE 'const(room=2*3')
+a=$(name a.go:f:CONDITIONALS_BOUNDARY '// f return n > 1')
+b=$(name tool/b.go:ARITHMETIC_BASE 'const ( room = 2 * 3')
 entry_a="### a.go
 - [Line 3, column 5](https://s/o/r/blob/c1/a.go#L3), conditionals-boundary \`$a\`"
 entry_b="### tool/b.go
@@ -89,6 +89,11 @@ is 'nor in an issue on something else' "$(look)" "$both"
 closed not_planned "$title" "$body
 This is not all yet: it takes several nights, and the next one goes on."
 is 'nor before the end of a round' "$(look)" "$both"
+jq -c '. + {more: true}' "$root/found/0.json" >"$root/s" && mv "$root/s" "$root/found/0.json"
+look >/dev/null
+is 'which it says at the top, where a long list is not cut off' "$(sed -n 3p "$root/issue")" 'This is not all yet: it takes several nights, and the next one goes on.'
+is 'and it does not ask to be closed then' "$(grep -c 'as not planned' "$root/issue")" 0
+jq -c 'del(.more)' "$root/found/0.json" >"$root/s" && mv "$root/s" "$root/found/0.json"
 closed not_planned "$title" "I wrote \`$b\` here."
 is 'nor by a name that is no entry' "$(look)" "$both"
 
@@ -106,8 +111,10 @@ is 'what a test notices by now counts as noticed' "$(look | sed -n 2p)" 'badge 6
 closed not_planned "$title" "$body"
 tool LIVED 'const (\nroom  =  2 * 3'
 is 'other spaces are the same line' "$(look)" 'badge 100%'
+tool LIVED 'const (\nroom=2 * 3'
+is 'but for one that was not there' "$(look | grep -c '^- .*tool/b.go')" 1
 tool LIVED 'const (\nroom = 4 * 3'
-is 'another line is another place' "$(look | tail -2 | head -1)" "- [Line 4, column 5](https://s/o/r/blob/c1/tool/b.go#L4), arithmetic-base \`$(name tool/b.go:ARITHMETIC_BASE 'const(room=4*3')\`"
+is 'another line is another place' "$(look | tail -2 | head -1)" "- [Line 4, column 5](https://s/o/r/blob/c1/tool/b.go#L4), arithmetic-base \`$(name tool/b.go:ARITHMETIC_BASE 'const ( room = 4 * 3')\`"
 tool LIVED 'var (\nroom = 2 * 3'
 is 'and so is one below another line' "$(look | grep -c '^- .*tool/b.go')" 1
 report tool '[["b.go:ARITHMETIC_BASE#2", "ARITHMETIC_BASE", "LIVED", 9, "const (\nroom = 2 * 3"], ["b.go:ARITHMETIC_BASE#1", "ARITHMETIC_BASE", "KILLED", 4, "one\n1 * 1"]]' >"$root/found/1.json"
