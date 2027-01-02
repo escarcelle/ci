@@ -265,7 +265,7 @@ jobs:
       id-token: write
       packages: write
     outputs:
-      programs: ${{ steps.page.outputs.programs }}
+      programs: ${{ steps.page.outputs.programs || steps.trial.outputs.programs }}
     env:
       GH_TOKEN: ${{ github.token }}
       IMAGE: ghcr.io/${{ github.repository }}
@@ -419,6 +419,22 @@ jobs:
             alerts/logql.yaml
             docs/openapi.json
 
+      # Who tries a test version of a program gets it from there, and nobody sees the page before
+      # the programs are on it.
+      - name: Open the page of a test version with programs
+        id: trial
+        if: steps.now.outputs.stable == '' && steps.now.outputs.programs != ''
+        env:
+          VERSION: ${{ steps.now.outputs.programs }}
+        run: |
+          case $(gh release list -R "$GITHUB_REPOSITORY" -L 1000 --json tagName,isDraft --jq ".[] | select(.tagName == \"$VERSION\") | .isDraft") in
+            false) exit 0 ;;
+            true) gh release delete "$VERSION" -R "$GITHUB_REPOSITORY" --yes ;;
+          esac
+          gh release create "$VERSION" -R "$GITHUB_REPOSITORY" --verify-tag --title "$VERSION" --draft --prerelease \
+            --notes 'A test version, to try what comes with the next stable one.' --generate-notes
+          echo "programs=$VERSION" >>"$GITHUB_OUTPUT"
+
       - name: Write the release page
         id: page
         if: steps.now.outputs.stable != ''
@@ -427,6 +443,7 @@ jobs:
           STABLE: ${{ steps.now.outputs.stable }}
           PREVIOUS: ${{ steps.now.outputs.previous }}
           LATEST: ${{ steps.now.outputs.latest }}
+          PROGRAMS: ${{ steps.now.outputs.programs }}
           LISTED: ${{ steps.listed.outputs.bundle-path }}
           PROOF: ${{ steps.proof.outputs.bundle-path }}
           CLOSED: ${{ needs.closed.outputs.holes }}
@@ -511,9 +528,9 @@ jobs:
           # The programs know their number, so they are built only now, and nobody sees the
           # page before they are there. They belong to the root part.
           show=(--latest="$LATEST")
-          if [ -f .go-programs ] && [[ $STABLE != */* ]]; then
+          if [ -n "$PROGRAMS" ]; then
             show=(--draft)
-            echo "programs=$STABLE" >>"$GITHUB_OUTPUT"
+            echo "programs=$PROGRAMS" >>"$GITHUB_OUTPUT"
           fi
           gh release create "$STABLE" -R "$GITHUB_REPOSITORY" --verify-tag --title "$STABLE" --notes-file "$notes" "${show[@]}" "${files[@]}"
 

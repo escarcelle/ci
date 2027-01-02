@@ -21,6 +21,7 @@ type versions struct {
 	stable   string   // the stable version, empty for test versions
 	previous string   // the stable version before it, where the list of changes begins
 	latest   bool     // stable is the highest there is
+	programs string   // the version whose page offers the programs in .go-programs
 	packages []sent   // what npm gets
 }
 
@@ -29,9 +30,9 @@ func (v versions) write(out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(out, "tags=%s\nimage=%s\nnames=%s\nfrom=%s\nstable=%s\nprevious=%s\nlatest=%t\npackages=%s\nbuild=%t\nwork=%t\n",
-		list(v.tags), v.image, strings.Join(v.names, " "), v.from, v.stable, v.previous, v.latest, packages,
-		v.image != "" && v.from == "", len(v.tags) > 0 || v.image != "" || v.stable != "" || len(v.packages) > 0)
+	_, err = fmt.Fprintf(out, "tags=%s\nimage=%s\nnames=%s\nfrom=%s\nstable=%s\nprevious=%s\nlatest=%t\nprograms=%s\npackages=%s\nbuild=%t\nwork=%t\n",
+		list(v.tags), v.image, strings.Join(v.names, " "), v.from, v.stable, v.previous, v.latest, v.programs, packages,
+		v.image != "" && v.from == "", len(v.tags) > 0 || v.image != "" || v.stable != "" || v.programs != "" || len(v.packages) > 0)
 	return err
 }
 
@@ -97,9 +98,15 @@ func next(r *repo, start string, rebuild bool) (versions, error) {
 			v.image, v.names = t.String(), []string{trunk}
 		}
 		v.packages = append(v.packages, r.sends(p, t, trunk)...)
+		if r.offers(p) {
+			v.programs = t.String()
+		}
 	}
 	return v, nil
 }
+
+// offers says whether the versions of p have programs to download.
+func (r *repo) offers(p part) bool { return p.Dir == "." && slices.Contains(r.files, ".go-programs") }
 
 // testVersion is the one HEAD brings of p, whether it is made already, and the
 // zero tag when p did not change here.
@@ -256,6 +263,9 @@ func (v *versions) place(r *repo, p part, t tag) error {
 		name = fmt.Sprintf("release-%d.%d", t.v[0], t.v[1]) // npm refuses v1.2 as a name
 	}
 	v.packages = r.sends(p, t, name)
+	if r.offers(p) {
+		v.programs = t.String()
+	}
 	if v.image == "" {
 		return nil
 	}
@@ -271,20 +281,23 @@ func (v *versions) place(r *repo, p part, t tag) error {
 	return nil
 }
 
-// latest says whether the stable version name is the highest there is, whatever branch it
+// latest says whether the version name is the highest stable one there is, whatever branch it
 // came from and whatever came after it.
 func latest(r *repo, name string, out io.Writer) error {
 	t, ok := parseTag(name)
-	if !ok || t.dev > 0 {
-		return fmt.Errorf("%q is no stable version", name)
+	if !ok {
+		return fmt.Errorf("%q is no version", name)
 	}
 	p, err := r.part(t.prefix)
 	if err != nil {
 		return err
 	}
 	var v versions
-	if placeErr := v.place(r, p, t); placeErr != nil {
-		return placeErr
+	if t.dev == 0 {
+		err = v.place(r, p, t)
+	}
+	if err != nil {
+		return err
 	}
 	_, err = fmt.Fprintln(out, v.latest)
 	return err

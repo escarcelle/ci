@@ -80,7 +80,7 @@ This repository looks at all public ones from outside, with `settings/look.sh`, 
 
 | A push of | Publishes |
 | --- | --- |
-| `dev` | a test version of every part that changed, such as `v1.3.0-dev.4`. An image is also `:dev`, an npm package `@dev` |
+| `dev` | a test version of every part that changed, such as `v1.3.0-dev.4`. An image is also `:dev`, an npm package `@dev`. [Programs to download](#programs-to-download) stand on a page of their own that is marked as a test version |
 | the tag `v1.2.0` | the stable version. The image that ran as the test version gets its number and the names `:v1.2.0`, `:v1.2`, `:v1` and `:latest`. It is not built again: every layer stays the same. An npm package is `@latest` |
 | `release/1.2` | the next patch, such as `v1.2.1`, when only dependencies changed. Any other change waits for a tag |
 
@@ -160,7 +160,7 @@ LABEL org.opencontainers.image.licenses="Apache-2.0 AND BSD-4-Clause"
 
 ### Programs to download
 
-A file `.go-programs` in the folder at the top names them, one package on each line, such as `./cmd/grelot`. Every request builds them. A stable version `vX.Y.Z` offers each for Linux and for the systems in `.go-os`, for amd64 and arm64:
+A file `.go-programs` in the folder at the top names them, one package on each line, such as `./cmd/grelot`. Every request builds them. The page of each version, a test version too, offers each for Linux and for the systems in `.go-os`, for amd64 and arm64:
 
 - `grelot-linux-amd64`, `grelot-windows-arm64.exe` and so on, with a `.sha256` file beside each. The version stands in the variable `main.version`.
 - `LICENSES.txt`: the licence texts of all that is in them.
