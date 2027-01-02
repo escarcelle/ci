@@ -13,6 +13,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -214,8 +215,9 @@ func handedOn(tree *ast.File) []ast.Node {
 	var found []ast.Node
 	names := map[string]bool{}
 	for _, i := range tree.Imports {
+		name, _ := strconv.Unquote(i.Path.Value) // the parser has refused what cannot be unquoted
 		switch {
-		case !envx.MatchString(strings.Trim(i.Path.Value, "\"`")):
+		case !envx.MatchString(name):
 		case i.Name == nil:
 			names["envx"] = true
 		case i.Name.Name == ".":
