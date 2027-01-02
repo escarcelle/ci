@@ -160,7 +160,7 @@ LABEL org.opencontainers.image.licenses="Apache-2.0 AND BSD-4-Clause"
 
 ### Programs to download
 
-A file `.go-programs` in the folder at the top names them, one package on each line, such as `./cmd/grelot`. Every request builds them. The page of each version, a test version too, offers each for Linux and for the systems in `.go-os`, for amd64 and arm64:
+A file `.go-programs` in the folder at the top names them, one package on each line, such as `./cmd/grelot`. Every request builds them. Each version `vX.Y.Z` of the repository itself, a test version too, offers them for Linux and for the systems in `.go-os`, for amd64 and arm64:
 
 - `grelot-linux-amd64`, `grelot-windows-arm64.exe` and so on, with a `.sha256` file beside each. The version stands in the variable `main.version`.
 - `LICENSES.txt`: the licence texts of all that is in them.

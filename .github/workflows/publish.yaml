@@ -427,7 +427,7 @@ jobs:
         env:
           VERSION: ${{ steps.now.outputs.programs }}
         run: |
-          case $(gh release list -R "$GITHUB_REPOSITORY" -L 1000 --json tagName,isDraft --jq ".[] | select(.tagName == \"$VERSION\") | .isDraft") in
+          case $(gh release view "$VERSION" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft) in
             false) exit 0 ;;
             true) gh release delete "$VERSION" -R "$GITHUB_REPOSITORY" --yes ;;
           esac
