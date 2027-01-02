@@ -738,7 +738,7 @@ jobs:
           # shellcheck source=/dev/null
           . "$FUNCTIONS"
           code=0
-          weak --severity HIGH,CRITICAL --exit-code 7 || code=$?
+          weak --exit-code 7 || code=$?
           case $code in
             0) ;;
             7) echo '::warning title=Weak settings::A file here sets something up in a way known to be weak. The step "Weak settings in the files of this repository" names it' ;;
