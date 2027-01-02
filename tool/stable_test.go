@@ -302,6 +302,20 @@ func TestReleaseRefusesBeforeItMakesAnything(t *testing.T) {
 	}
 }
 
+func TestReleaseNamesTheOldVersionThatHasItsNumber(t *testing.T) {
+	s := newShelf(t)
+	s.commit("NOTICE", strings.Replace(goodNotice, "github.com/o/", "github.com/before/", 1), "go.mod", root, "a.go", "1", "Dockerfile", "1")
+	s.git("tag", "v1.0.0")
+	s.commit("NOTICE", goodNotice)
+	s.git("tag", "v1.0.0-dev.1")
+	if err := s.release("v1.0.0"); err == nil || !strings.Contains(err.Error(), "to legacy/v1.0.0 ") {
+		t.Errorf("got %v", err)
+	}
+	if refs := s.refs(); refs != "" {
+		t.Errorf("origin holds %q", refs)
+	}
+}
+
 func (h history) commitNothing(file string) {
 	h.t.Helper()
 	if err := os.WriteFile(filepath.Join(h.dir, file), []byte("1"), 0o600); err != nil {
