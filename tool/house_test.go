@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -8,6 +9,10 @@ import (
 const goodNotice = "r\nCopyright 2026 cplieger\nhttps://github.com/o/r\n"
 
 func TestHouseNamesEachBrokenRule(t *testing.T) {
+	apache, err := os.ReadFile("../LICENSE")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, c := range map[string]struct {
 		files []string
 		want  []string // the start of each line, up to the text
@@ -36,7 +41,7 @@ func TestHouseNamesEachBrokenRule(t *testing.T) {
 			files: []string{
 				"LICENSE", "Mozilla Public License Version 2.0\n...",
 				"font/package.json", `{"name": "@o/r-font", "license": "Apache-2.0", "repository": {"url": "git+https://github.com/o/r.git", "directory": "font"}}`,
-				"font/LICENSE", "\n      Apache License\n  Version 2.0", "font/NOTICE", goodNotice,
+				"font/LICENSE", string(apache), "font/NOTICE", goodNotice,
 			},
 		},
 		"packages whose licence is not the one they name": {
@@ -47,9 +52,11 @@ func TestHouseNamesEachBrokenRule(t *testing.T) {
 				"b/package.json", `{"name": "@o/b", "license": "Apache-2.0", "repository": {"url": "git+https://github.com/o/r.git", "directory": "b"}}`,
 				"b/LICENSE", "MIT License", "b/NOTICE", goodNotice,
 				"c/package.json", `{"name": "@o/c", "repository": {"url": "git+https://github.com/o/r.git", "directory": "c"}}`,
-				"c/LICENSE", "Apache License", "c/NOTICE", goodNotice,
+				"c/LICENSE", string(apache), "c/NOTICE", goodNotice,
+				"d/package.json", `{"name": "@o/d", "license": "Apache-2.0", "repository": {"url": "git+https://github.com/o/r.git", "directory": "d"}}`,
+				"d/LICENSE", string(apache[:len(apache)/2]), "d/NOTICE", goodNotice,
 			},
-			want: []string{"a/LICENSE", "b/LICENSE", "c/LICENSE"},
+			want: []string{"a/LICENSE", "b/LICENSE", "c/LICENSE", "d/LICENSE"},
 		},
 		"web packages npm would refuse": {
 			files: []string{

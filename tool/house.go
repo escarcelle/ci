@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -65,21 +66,22 @@ func (r *repo) notice(repository string) ([]string, error) {
 		name, "Copyright <year> cplieger", "https://github.com/"+repository)}, nil
 }
 
-// titles are how the texts of our licences begin.
-var titles = map[string]string{
-	"Apache-2.0":        "Apache License",
-	"MPL-2.0":           "Mozilla Public License",
-	"GPL-3.0-or-later":  "GNU GENERAL PUBLIC LICENSE",
-	"AGPL-3.0-or-later": "GNU AFFERO GENERAL PUBLIC LICENSE",
+// licences are the SHA-256 of the texts an npm package may have in place of the one at the
+// top, each run of white space as one space.
+var licences = map[string]string{
+	"Apache-2.0": "0ffddef9e48f8a09aed5caf2d44f7ba1c1be2d9b8e0a6f693b1635b2d5566645",
+	"MPL-2.0":    "e8ba82e63ba908724aaee6043943c5a2629b9ebf1af581ea0eea19a713123685",
 }
 
-// another reports whether text is the licence that the package.json in dir names, and root
-// is not: a font among programs has one of its own.
+// another reports whether text is the whole licence that the package.json in dir names, and
+// root is not: a font among programs has one of its own.
 func (r *repo) another(dir string, text, root []byte) bool {
 	name, _ := r.npm[dir].License.(string)
-	title, ok := titles[name]
-	begins := func(b []byte) bool { return bytes.Contains(b[:min(len(b), 200)], []byte(title)) }
-	return ok && begins(text) && !begins(root)
+	sum := func(b []byte) string {
+		return fmt.Sprintf("%x", sha256.Sum256(bytes.Join(bytes.Fields(b), []byte(" "))))
+	}
+	want, ok := licences[name]
+	return ok && sum(text) == want && sum(root) != want
 }
 
 // copies compares the licence and the notice of each package below the root with those at
