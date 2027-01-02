@@ -68,9 +68,9 @@ GitHub's merge queue runs the same once more on the newest state of `dev` before
 
 ## What every night looks at
 
-Each night runs the full check again and looks at what is published. What it finds becomes an issue that closes by itself.
+Each night runs the full check again and looks at what is published. What it finds becomes an issue that closes by itself, or stands in the tab "Security" of a public repository.
 
-- **The image**, `:dev` and `:latest`, for amd64 and arm64: a new version comes out when a new build closes a serious hole, or after seven days when a package in it has changed. A serious hole that a new build does not close is an issue. All of them stand in the tab "Security" of the repository too. An app that came here with stable versions and has none here yet: the holes of its old stable image stand in that tab alone.
+- **The image**, `:dev` and `:latest`, for amd64 and arm64: a new version comes out when a new build closes a serious hole, or after seven days when a package in it has changed. A serious hole that a new build does not close is an issue. All of them stand in the tab "Security" of the repository too. Until an app that moved here has a stable version here, the night looks at its last one from before the move too, for that tab alone.
 - **The same weak settings as at a request** stand in the tab "Security" for as long as they are there.
 - **The publications** and the timed workflows a repository has of its own: the newest run of each has to have ended well.
 - **What takes long** has a day of its own, see [What runs on some days only](#what-runs-on-some-days-only).
